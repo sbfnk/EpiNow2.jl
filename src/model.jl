@@ -13,15 +13,21 @@
     convolve(signal, kernel)
 
 Discrete convolution of a time series with a delay kernel (PMF).
-Returns a vector of the same length as `signal`. AD-safe (no mutation).
+Returns a vector of the same length as `signal`. Compatible with ForwardDiff.
 """
 function convolve(signal::AbstractVector, kernel::AbstractVector)
     n = length(signal)
     k = length(kernel)
-    return [
-        sum(signal[t - j + 1] * kernel[j] for j in 1:min(t, k))
-            for t in 1:n
-    ]
+    T = promote_type(eltype(signal), eltype(kernel))
+    out = Vector{T}(undef, n)
+    for t in 1:n
+        acc = zero(T)
+        for j in 1:min(t, k)
+            acc = muladd(signal[t - j + 1], kernel[j], acc)
+        end
+        out[t] = acc
+    end
+    return out
 end
 
 # ── Renewal equation ─────────────────────────────────────────────────────
@@ -47,10 +53,10 @@ function renewal_infections(
     infections[1:seeding_time] .= initial_infections
 
     for t in (seeding_time + 1):total
-        infectiousness = sum(
-            infections[t - s] * gt_pmf[s]
-                for s in 1:min(t - 1, gt_len)
-        )
+        infectiousness = zero(T)
+        for s in 1:min(t - 1, gt_len)
+            infectiousness = muladd(infections[t - s], gt_pmf[s], infectiousness)
+        end
         infections[t] = R[t - seeding_time] * infectiousness
     end
 
