@@ -46,14 +46,19 @@
     @test sum(composed.pmf) ≈ 1.0
 end
 
-@testitem "Gamma delay discretisation preserves probabilities and gradients" setup = [TestSetup] begin
+@testitem "delay discretisation preserves probabilities and gradients" setup = [TestSetup] begin
     using ForwardDiff
 
-    for pars in ([0.8, 2.0], [1.4, 1 / 0.38], [4.3, 1.1]), max_delay in (4, 14)
-        pmf(x) = EpiNow2.discretise_ad(Gamma(x...), max_delay)
+    cases = [
+        (Gamma, [0.8, 2.0]), (Gamma, [1.4, 1 / 0.38]), (Gamma, [4.3, 1.1]),
+        (LogNormal, [1.6, 0.5]), (LogNormal, [0.2, 1.2]), (LogNormal, [2.5, 0.2]),
+        (Weibull, [1.5, 3.0]), (Weibull, [0.7, 6.0]),
+    ]
+    for (family, pars) in cases, max_delay in (4, 14)
+        pmf(x) = EpiNow2.discretise_ad(family(x...), max_delay)
         function reference_pmf(x)
             cd = EpiNow2.CensoredDistributions.double_interval_censored(
-                Gamma(x...); interval = 1, upper = max_delay + 1
+                family(x...); interval = 1, upper = max_delay + 1
             )
             reference = [exp(logpdf(cd, k)) for k in 0:max_delay]
             return reference ./ sum(reference)
