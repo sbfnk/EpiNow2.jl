@@ -333,9 +333,9 @@ function discretise_ad(d::Distribution, max_val::Int)
     return pmf ./ sum(pmf)
 end
 
-# Gamma specialisation: adjacent delay intervals share a CDF boundary, so the
-# CDF is evaluated once per boundary instead of twice per delay. It gives the
-# same PMF as the generic method up to rounding.
+# Gamma specialisation. Adjacent delay intervals share a CDF boundary, and the
+# CDF is evaluated once per boundary instead of twice per delay. The PMF is the
+# same as that of the generic method up to rounding.
 function discretise_ad(d::Gamma, max_val::Int)
     cd = double_interval_censored(d; interval = 1, upper = max_val + 1)
     base = CensoredDistributions.get_dist(cd)
