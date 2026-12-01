@@ -686,7 +686,9 @@ Options for the Turing.jl inference backend, in place of EpiNow2's
 - `progress`: show a progress bar (default `true`).
 - `adtype`: automatic differentiation backend used by NUTS, any
   `ADTypes.AbstractADType`. The default `AutoForwardDiff()` is the fastest
-  for the parameter dimensions typical of EpiNow2 models.
+  for the parameter dimensions typical of EpiNow2 models. Without a
+  `chunksize`, it differentiates all parameters in one pass, or in equal
+  chunks of at most 64 parameters for larger models.
   `AutoReverseDiff(compile = true)` can fail with a `DomainError` when
   sampling moves outside the domain recorded on its tape. `AutoMooncake()`
   is also supported.
