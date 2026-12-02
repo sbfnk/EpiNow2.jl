@@ -43,7 +43,7 @@ using Random: Random
 using ReverseDiff: ReverseDiff
 using SpecialFunctions: loggamma, besseli
 using Statistics: Statistics, mean, median, quantile, std
-using Turing: Turing, @model, @varname, InitFromParams, InitFromUniform,
+using Turing: Turing, @model, @varname, InitFromParams, InitFromPrior,
     MCMCThreads, NUTS, arraydist, filldist
 
 # ── AD backends (re-exported from ADTypes for convenience in inference_opts) ─

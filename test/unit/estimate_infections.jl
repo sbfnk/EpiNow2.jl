@@ -512,3 +512,27 @@ end
     EpiNow2._resolve_adtype(AutoForwardDiff(), small)
     @test rand() == expected
 end
+
+@testitem "sampling starts from draws that have a finite log density on long series" setup = [TestSetup] begin
+    n = 120
+    data = DataFrame(
+        date = collect(Date(2024, 1, 1):Day(1):(Date(2024, 1, 1) + Day(n - 1))),
+        confirm = [round(Int, 1000 + 800 * sin(t / 15)) for t in 1:n]
+    )
+    assembled = EpiNow2.assemble_model(
+        EpiNow2.EpiData(data);
+        generation_time = gt_opts(Gamma(2.0, 2.0)),
+        delays = delay_opts(),
+        truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
+        gp = gp_opts(), obs = obs_opts(), forecast = forecast_opts(horizon = 14)
+    )
+    dynamicppl = EpiNow2.Turing.DynamicPPL
+    Random.seed!(1)
+    finite = map(1:20) do _
+        varinfo = dynamicppl.VarInfo(
+            Random.default_rng(), assembled.model, EpiNow2._initial_params(assembled.model)
+        )
+        isfinite(dynamicppl.getlogjoint(varinfo))
+    end
+    @test all(finite)
+end
