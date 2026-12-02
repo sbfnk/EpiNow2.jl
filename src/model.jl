@@ -1292,24 +1292,32 @@ end
 _uncertain_component_pmf(ud, θ) =
     discretise_ad(ud.constructor(θ...), Int(ud.max))
 
-# The PMF depends only on the few parameters of its own distribution, but
-# ForwardDiff carries the partials of every model parameter through each
-# CDF evaluation. Differentiating with respect to the distribution's own
-# parameters and applying the chain rule to their partials does the same
-# work with far narrower dual numbers.
+# Evaluates the PMF once with one dual per own parameter, then applies the
+# chain rule to the partials of the model parameters.
 function _uncertain_component_pmf(
         ud, θ::AbstractVector{<:ForwardDiff.Dual{T}}
     ) where {T}
     x = ForwardDiff.value.(θ)
     pmf_at(p) = discretise_ad(ud.constructor(p...), Int(ud.max))
-    values = pmf_at(x)
-    jacobian = ForwardDiff.jacobian(pmf_at, x)
+    pmf = _pmf_with_partials(pmf_at, x, Val(length(x)))
+    N = length(x)
     partials = ForwardDiff.partials.(θ)
     return [
         ForwardDiff.Dual{T}(
-            values[k], sum(jacobian[k, j] * partials[j] for j in eachindex(θ))
-        ) for k in eachindex(values)
+            ForwardDiff.value(pmf[k]),
+            sum(ForwardDiff.partials(pmf[k], j) * partials[j] for j in 1:N)
+        ) for k in eachindex(pmf)
     ]
+end
+
+function _pmf_with_partials(f, x, ::Val{N}) where {N}
+    tag = typeof(ForwardDiff.Tag(f, eltype(x)))
+    duals = [
+        ForwardDiff.Dual{tag}(
+            x[j], ForwardDiff.Partials(ntuple(i -> i == j ? 1.0 : 0.0, Val(N)))
+        ) for j in 1:N
+    ]
+    return f(duals)
 end
 
 # Mean of a delay ignoring parameter uncertainty, as R's
