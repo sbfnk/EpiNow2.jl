@@ -496,7 +496,7 @@ end
     @test dimension(small) <= EpiNow2._MAX_CHUNKSIZE
     @test chunksize(small) == dimension(small)
 
-    large = assemble(gp_opts(basis_prop = 2.0))
+    large = assemble(gp_opts(basis_prop = 1.0))
     n = dimension(large)
     @test n > EpiNow2._MAX_CHUNKSIZE
     @test chunksize(large) <= EpiNow2._MAX_CHUNKSIZE
