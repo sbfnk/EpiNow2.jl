@@ -86,10 +86,9 @@ end
 _samples_per_chain(opts::InferenceOpts) = cld(opts.samples, opts.chains)
 
 # Start R_mean from a draw of the Rt prior, as R does, so chains begin at
-# plausible values of Rt; everything else starts uniformly in (-2, 2) on the
-# unconstrained scale, NUTS's default.
+# plausible values of Rt; everything else starts from a prior draw.
 function _initial_params(model)
-    fallback = InitFromUniform()
+    fallback = InitFromPrior()
     args = model.args
     (hasproperty(args, :use_rt) && args.use_rt) || return fallback
     return InitFromParams((; R_mean = rand(args.rt_prior)), fallback)
