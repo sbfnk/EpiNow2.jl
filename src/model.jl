@@ -1292,18 +1292,13 @@ end
 _uncertain_component_pmf(ud, θ) =
     discretise_ad(ud.constructor(θ...), Int(ud.max))
 
-# The PMF depends only on the few parameters of its own distribution, but
-# ForwardDiff carries the partials of every model parameter through each
-# CDF evaluation. Differentiating with respect to the distribution's own
-# parameters and applying the chain rule to their partials does the same
-# work with far narrower dual numbers.
+# Evaluates the PMF once with one dual per own parameter, then applies the
+# chain rule to the model parameters' partials.
 function _uncertain_component_pmf(
         ud, θ::AbstractVector{<:ForwardDiff.Dual{T}}
     ) where {T}
     x = ForwardDiff.value.(θ)
     pmf_at(p) = discretise_ad(ud.constructor(p...), Int(ud.max))
-    # One pass with a dual number per own parameter gives the PMF and its
-    # Jacobian together.
     pmf = _pmf_with_partials(pmf_at, x, Val(length(x)))
     N = length(x)
     partials = ForwardDiff.partials.(θ)
