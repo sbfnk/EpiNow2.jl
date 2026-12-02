@@ -86,9 +86,7 @@ end
 _samples_per_chain(opts::InferenceOpts) = cld(opts.samples, opts.chains)
 
 # Start R_mean from a draw of the Rt prior, as R does, so chains begin at
-# plausible values of Rt; everything else starts from a prior draw. NUTS's
-# default of uniform draws on the unconstrained scale gives a non-finite log
-# density for most starts on long series, which exhausts its retries.
+# plausible values of Rt; everything else starts from a prior draw.
 function _initial_params(model)
     fallback = InitFromPrior()
     args = model.args
