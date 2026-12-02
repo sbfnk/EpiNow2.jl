@@ -1314,8 +1314,8 @@ function _pmf_with_partials(f, x, ::Val{N}) where {N}
     tag = typeof(ForwardDiff.Tag(f, eltype(x)))
     duals = [
         ForwardDiff.Dual{tag}(
-                x[j], ForwardDiff.Partials(ntuple(i -> i == j ? 1.0 : 0.0, Val(N)))
-            ) for j in 1:N
+            x[j], ForwardDiff.Partials(ntuple(i -> i == j ? 1.0 : 0.0, Val(N)))
+        ) for j in 1:N
     ]
     return f(duals)
 end
