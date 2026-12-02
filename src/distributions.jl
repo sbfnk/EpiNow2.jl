@@ -328,8 +328,21 @@ Uses CensoredDistributions.jl which supports ForwardDiff through
 both LogNormal and Gamma distribution parameters.
 """
 function discretise_ad(d::Distribution, max_val::Int)
-    cd = double_interval_censored(d; interval = 1, upper = max_val + 1)
-    pmf = [exp(logpdf(cd, k)) for k in 0:max_val]
+    # Truncating at `max_val + 1` and renormalising is the same as dividing
+    # by the sum of the PMF, so the primary-censored CDF is used directly:
+    # a truncated distribution would recompute its normalising constant at
+    # every boundary. Adjacent delay intervals share a boundary, so the CDF
+    # is evaluated once per boundary rather than twice per delay.
+    pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
+    lo, hi = minimum(pc), maximum(pc)
+    T = promote_type(Distributions.partype(d), Float64)
+    cdfs = map(0:(max_val + 1)) do k
+        k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
+    end
+    pmf = map(0:max_val) do k
+        p = cdfs[k + 2] - cdfs[k + 1]
+        p > 0 ? p : zero(p)
+    end
     return pmf ./ sum(pmf)
 end
 

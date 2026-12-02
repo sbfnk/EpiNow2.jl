@@ -39,8 +39,8 @@ function _sample(model, opts::InferenceOpts)
     # default RNG, despite the nominally identical seed — the latter
     # explores the full posterior cleanly while the former gets
     # stuck in a flat-Rt mode.
+    sampler = _make_sampler(opts, model)
     isnothing(opts.seed) || Random.seed!(opts.seed)
-    sampler = _make_sampler(opts)
 
     # `num_warmup` is the number of adaptation iterations AbstractMCMC
     # runs *before* the `N` sampling iterations and which are
@@ -97,11 +97,34 @@ end
 
 # ── Sampler construction ─────────────────────────────────────────────────
 
-function _make_sampler(opts::InferenceOpts)
+function _make_sampler(opts::InferenceOpts, model)
     return Turing.NUTS(
         opts.warmup,
         opts.target_acceptance;
         max_depth = opts.max_treedepth,
-        adtype = opts.adtype
+        adtype = _resolve_adtype(opts.adtype, model)
     )
+end
+
+# ForwardDiff's default splits the parameters into chunks of at most 12 and
+# runs the model once per chunk. Fewer, wider chunks make the gradient
+# several times faster for these models. Chunks wider than 32 take minutes
+# longer to compile, so larger models are split into equal chunks no wider
+# than that.
+const _MAX_CHUNKSIZE = 32
+
+_resolve_adtype(adtype, model) = adtype
+function _resolve_adtype(adtype::ADTypes.AutoForwardDiff{nothing}, model)
+    dynamicppl = Turing.DynamicPPL
+    # Counting the parameters runs the model with values drawn from the
+    # global RNG. Restoring its state keeps a seed set by the caller giving
+    # the same draws as without this step.
+    rng_state = copy(Random.default_rng())
+    ldf = dynamicppl.LogDensityFunction(
+        model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll()
+    )
+    copy!(Random.default_rng(), rng_state)
+    n = max(dynamicppl.LogDensityProblems.dimension(ldf), 1)
+    chunksize = cld(n, cld(n, _MAX_CHUNKSIZE))
+    return ADTypes.AutoForwardDiff(; chunksize, tag = adtype.tag)
 end

@@ -474,3 +474,41 @@ end
     truncated_fit = assemble(trunc_opts(LogNormal(0.5, 0.3)))()
     @test truncated_fit.reports ≈ plain.reports
 end
+
+@testitem "ForwardDiff chunks cover the parameters in as few passes as allowed" setup = [TestSetup] begin
+    dynamicppl = EpiNow2.Turing.DynamicPPL
+    dimension(model) = dynamicppl.LogDensityProblems.dimension(
+        dynamicppl.LogDensityFunction(
+            model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll()
+        )
+    )
+    assemble(gp) = EpiNow2.assemble_model(
+        EpiNow2.EpiData(_test_data());
+        generation_time = gt_opts(LogNormal(1.6, 0.5)),
+        delays = delay_opts(), truncation = trunc_opts(), rt = rt_opts(),
+        backcalc = EpiNow2.backcalc_opts(), gp = gp,
+        obs = obs_opts(), forecast = forecast_opts()
+    ).model
+    chunksize(model) =
+        typeof(EpiNow2._resolve_adtype(AutoForwardDiff(), model)).parameters[1]
+
+    small = assemble(gp_opts(basis_prop = 0.2))
+    @test dimension(small) <= EpiNow2._MAX_CHUNKSIZE
+    @test chunksize(small) == dimension(small)
+
+    large = assemble(gp_opts(basis_prop = 1.0))
+    n = dimension(large)
+    @test n > EpiNow2._MAX_CHUNKSIZE
+    @test chunksize(large) <= EpiNow2._MAX_CHUNKSIZE
+    @test cld(n, chunksize(large)) == cld(n, EpiNow2._MAX_CHUNKSIZE)
+
+    chosen = AutoForwardDiff(; chunksize = 4)
+    @test EpiNow2._resolve_adtype(chosen, small) === chosen
+
+    # Choosing the chunk size leaves the global RNG where a caller's seed put it
+    Random.seed!(1)
+    expected = rand()
+    Random.seed!(1)
+    EpiNow2._resolve_adtype(AutoForwardDiff(), small)
+    @test rand() == expected
+end

@@ -35,6 +35,7 @@ using Distributions: Distributions, Beta, Dirac, Dirichlet, Distribution,
     Truncated, Uniform, Weibull, cdf, fit, logpdf, params, pdf, scale, shape,
     truncated
 using FlexiChains: FlexiChains, VNChain
+using ForwardDiff: ForwardDiff
 using LinearAlgebra: LinearAlgebra
 using Mooncake: Mooncake
 using PrecompileTools: @compile_workload, @setup_workload
