@@ -61,3 +61,27 @@ end
         gp_opts(basis_prop = 0.2, boundary_scale = 1.5), 59
     ) == (1.5, 12)
 end
+
+@testitem "uncertain delay PMFs keep the partials of all model parameters" setup = [TestSetup] begin
+    using ForwardDiff
+    gamma = UncertainDistribution(
+        (shape, rate) -> Gamma(shape, 1 / rate),
+        [truncated(Normal(1.4, 0.48); lower = 0.01), truncated(Normal(0.38, 0.25); lower = 0.01)],
+        14.0
+    )
+    lognormal = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.6, 0.1), truncated(Normal(0.5, 0.05); lower = 0.01)],
+        10.0
+    )
+    # The delay parameters sit among other parameters, as in the model, so
+    # the PMF has partials with respect to parameters it does not depend on.
+    for (ud, pars) in ((gamma, [1.4, 0.38]), (lognormal, [1.6, 0.5]))
+        y = [0.3, pars..., 2.0]
+        direct(y) = EpiNow2.discretise_ad(ud.constructor(y[2:3]...), Int(ud.max)) .* y[1] .+ y[4]
+        chained(y) = EpiNow2._uncertain_component_pmf(ud, y[2:3]) .* y[1] .+ y[4]
+        @test chained(y) ≈ direct(y)
+        @test ForwardDiff.jacobian(chained, y) ≈ ForwardDiff.jacobian(direct, y)
+        @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max) + 1, 2)
+    end
+end
