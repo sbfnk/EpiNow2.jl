@@ -504,4 +504,11 @@ end
 
     chosen = AutoForwardDiff(; chunksize = 4)
     @test EpiNow2._resolve_adtype(chosen, small) === chosen
+
+    # Choosing the chunk size leaves the global RNG where a caller's seed put it
+    Random.seed!(1)
+    expected = rand()
+    Random.seed!(1)
+    EpiNow2._resolve_adtype(AutoForwardDiff(), small)
+    @test rand() == expected
 end

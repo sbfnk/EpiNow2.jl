@@ -116,9 +116,14 @@ const _MAX_CHUNKSIZE = 32
 _resolve_adtype(adtype, model) = adtype
 function _resolve_adtype(adtype::ADTypes.AutoForwardDiff{nothing}, model)
     dynamicppl = Turing.DynamicPPL
+    # Counting the parameters runs the model with values drawn from the
+    # global RNG. Restoring its state keeps a seed set by the caller giving
+    # the same draws as without this step.
+    rng_state = copy(Random.default_rng())
     ldf = dynamicppl.LogDensityFunction(
         model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll()
     )
+    copy!(Random.default_rng(), rng_state)
     n = max(dynamicppl.LogDensityProblems.dimension(ldf), 1)
     chunksize = cld(n, cld(n, _MAX_CHUNKSIZE))
     return ADTypes.AutoForwardDiff(; chunksize, tag = adtype.tag)
