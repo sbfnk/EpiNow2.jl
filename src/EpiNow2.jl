@@ -6,7 +6,6 @@ Estimate real-time case counts and time-varying epidemiological parameters.
 A Julia implementation of the EpiNow2 methodology, providing an opinionated,
 batteries-included interface for Rt estimation using Turing.jl for inference.
 
-# Quick start
 # Examples
 
 ```julia
