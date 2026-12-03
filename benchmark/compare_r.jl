@@ -1,10 +1,7 @@
-# Times the Julia counterpart of compare_r.R: the same data, delays and
-# sampler settings (one chain of 250 warmup and 500 post-warmup iterations),
-# with the Gaussian process settings of R 1.9.0's gp_opts()
-# (basis_prop = 0.2, boundary_scale = 1.5). Prints wall time, gradient
-# evaluations (leapfrog steps, warmup included) and gradients per iteration,
-# and the time per gradient as wall time divided by gradient evaluations.
-# The compilation time of a first short fit is printed separately.
+# Julia counterpart of compare_r.R: the same data, delays and sampler settings,
+# with gp_opts(basis_prop = 0.2, boundary_scale = 1.5). Prints wall time,
+# gradient evaluations (warmup included) and time per gradient; compilation
+# time is printed separately.
 #
 # Run with: julia --project=test benchmark/compare_r.jl [days] [seed]
 #
@@ -47,8 +44,6 @@ assembled = EpiNow2.assemble_model(
 )
 model = assembled.model
 
-# The first `n_warmup` iterations adapt and are kept, so the chain holds all
-# `n_warmup + n_samples` iterations.
 function run_fit(model, n_warmup, n_samples)
     Random.seed!(seed)
     sampler = EpiNow2._make_sampler(inference_opts(warmup = n_warmup), model)

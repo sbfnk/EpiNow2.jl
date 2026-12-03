@@ -1,12 +1,9 @@
-# Times estimate_infections() in the R package (rstan) on the first `days` rows
-# of test/reference/example_confirmed_full.csv, with an uncertain generation
-# time and incubation period as in infections_gradient.jl and R's default
-# options (one chain of 250 warmup and 500 post-warmup iterations, the share
-# of one chain of R's default four). Prints wall time, gradient evaluations
-# (leapfrog steps, warmup included) and gradients per iteration.
+# Times estimate_infections() on the first `days` rows of
+# test/reference/example_confirmed_full.csv with an uncertain generation time
+# and incubation period, one chain of 250 warmup and 500 post-warmup
+# iterations. Prints wall time and gradient evaluations (warmup included).
 #
 # Run with: Rscript benchmark/compare_r.R [days] [seed]
-#
 # Results are in the header of compare_r.jl.
 library(EpiNow2)
 args <- commandArgs(trailingOnly = TRUE)
