@@ -5,9 +5,10 @@
 #
 # Run with: julia --project=test benchmark/infections_gradient.jl [days]
 #
-# Per gradient, one thread, default chunks against the sampler chunk size:
-#   60 days:  0.94 ms against 0.57 ms
-#   120 days: 1.32 ms against 0.94 ms
+# Per gradient with R's GP settings (basis_prop = 0.2, boundary_scale = 1.5),
+# one thread, default chunks against the sampler chunk size:
+#   60 days (27 parameters):  0.36 ms against 0.17 ms
+#   120 days (39 parameters): 0.74 ms against 0.52 ms
 using EpiNow2, Distributions, ADTypes, ForwardDiff, Profile
 
 days = isempty(ARGS) ? 60 : parse(Int, ARGS[1])
@@ -35,7 +36,7 @@ assembled = EpiNow2.assemble_model(
     generation_time = gt_opts(gt),
     delays = delay_opts(inc + discretise(LogNormal(0.5, 0.5))),
     truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
-    gp = gp_opts(), obs = obs_opts(), forecast = forecast_opts(horizon = 14)
+    gp = gp_opts(basis_prop = 0.2, boundary_scale = 1.5), obs = obs_opts(), forecast = forecast_opts(horizon = 14)
 )
 dynamicppl = EpiNow2.Turing.DynamicPPL
 ldp = dynamicppl.LogDensityProblems
@@ -69,6 +70,14 @@ for (name, adtype) in (
     )
 end
 
+println(
+    "parameters: ",
+    ldp.dimension(
+        dynamicppl.LogDensityFunction(
+            assembled.model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll()
+        )
+    )
+)
 g = gradient_function(sampler_adtype)
 Profile.clear()
 @profile for _ in 1:1000

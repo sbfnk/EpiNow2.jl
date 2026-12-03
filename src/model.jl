@@ -659,10 +659,8 @@ Generative process:
             obs_dispersion_prior; lower = 0.0
         )
         φ = 1.0 / reporting_overdispersion^2
-        for t in 1:n_times
-            μ = max(obs_reports[t], 1.0e-6)
-            Turing.@addlogprob! obs_weight * _negbin2_logpmf(cases[t], μ, φ)
-        end
+        Turing.@addlogprob! obs_weight *
+            _negbin2_loglik(cases, obs_reports, φ, n_times)
     else  # poisson
         for t in 1:n_times
             μ = max(obs_reports[t], 1.0e-6)
@@ -708,6 +706,21 @@ Uses the standard formula: log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
 function _negbin2_logpmf(y::Int, μ, φ)
     return loggamma(y + φ) - loggamma(φ) - loggamma(y + 1) +
         φ * log(φ / (μ + φ)) + y * log(μ / (μ + φ))
+end
+
+"""
+    _negbin2_loglik(cases, reports, φ, n)
+
+Sum of `_negbin2_logpmf` over the first `n` observations, with the mean
+floored at 1e-6. A separate typed function keeps the loop type-stable inside
+the Turing model.
+"""
+function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ, n::Int)
+    total = zero(promote_type(eltype(reports), typeof(φ)))
+    for t in 1:n
+        total += _negbin2_logpmf(cases[t], max(reports[t], 1.0e-6), φ)
+    end
+    return total
 end
 
 # ── Secondary observation recursion ──────────────────────────────────────
