@@ -56,11 +56,17 @@ for (name, adtype) in (
     )
     g = gradient_function(adtype)
     g()
-    t = minimum(@elapsed(for _ in 1:100
-        g()
-    end) for _ in 1:5) / 100
-    println(name, " (chunk ", something(first(typeof(adtype).parameters), "default"), "): ",
-        round(1000t; digits = 2), " ms per gradient")
+    t = minimum(
+        @elapsed(
+            for _ in 1:100
+                g()
+            end
+        ) for _ in 1:5
+    ) / 100
+    println(
+        name, " (chunk ", something(first(typeof(adtype).parameters), "default"), "): ",
+        round(1000t; digits = 2), " ms per gradient"
+    )
 end
 
 g = gradient_function(sampler_adtype)
