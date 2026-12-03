@@ -712,8 +712,7 @@ end
     _negbin2_loglik(cases, reports, φ, n)
 
 Sum of `_negbin2_logpmf` over the first `n` observations, with the mean
-floored at 1e-6. A separate typed function keeps the loop type-stable inside
-the Turing model.
+floored at 1e-6.
 """
 function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ, n::Int)
     total = zero(promote_type(eltype(reports), typeof(φ)))
