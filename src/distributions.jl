@@ -39,7 +39,9 @@ model.
   `constructor` takes them.
 - `max`: maximum delay in days used when discretising.
 
-```@example UncertainDistribution
+# Examples
+
+```julia
 using EpiNow2, Distributions
 UncertainDistribution(
     (μ, σ) -> LogNormal(μ, σ),
@@ -74,7 +76,9 @@ plus reporting delay. Created by adding delay distributions with `+`;
 # Fields
 - `components`: the delay distributions, in the order they are convolved.
 
-```@example CompositeDelay
+# Examples
+
+```julia
 using EpiNow2
 delay = example_incubation_period() + example_reporting_delay()
 discretise(delay)
@@ -214,12 +218,16 @@ The PMF is 0-indexed: `pmf[1]` = P(delay = 0), `pmf[2]` = P(delay = 1), etc.
 - `cdf_cutoff`: tail probability dropped when `max` is not given (default
   0.001).
 
-```@example discretise
+# Examples
+
+```julia
 using EpiNow2, Distributions
 discretise(LogNormal(1.6, 0.5); max = 14)
 ```
 
-```@example discretise
+# Examples
+
+```julia
 discretise(LogNormal(1.0, 0.5); max = 14) + discretise(LogNormal(0.5, 0.3); max = 7)
 ```
 """
@@ -298,7 +306,9 @@ Convolve two discretised distributions or raw PMF vectors. For
 - `a`, `b`: two `NonParametricDist`s, or two PMF vectors indexed from delay
   0.
 
-```@example convolve_pmfs
+# Examples
+
+```julia
 using EpiNow2
 convolve_pmfs([0.5, 0.5], [0.2, 0.8])
 ```

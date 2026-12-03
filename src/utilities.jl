@@ -12,7 +12,9 @@ generation time. The inverse of [`R_to_growth`](@ref).
 - `gt_pmf`: generation time probability mass function, with `gt_pmf[i]` the
   probability of a generation time of `i` days.
 
-```@example growth_to_R
+# Examples
+
+```julia
 using EpiNow2
 growth_to_R(0.1, [0.2, 0.5, 0.3])
 ```
@@ -30,7 +32,9 @@ moments. Mirrors EpiNow2's `convert_to_logmean()`.
 - `mean`: mean on the natural scale.
 - `sd`: standard deviation on the natural scale.
 
-```@example convert_to_logmean
+# Examples
+
+```julia
 using EpiNow2
 convert_to_logmean(5.2, 2.8)
 ```
@@ -48,7 +52,9 @@ with those moments. Mirrors EpiNow2's `convert_to_logsd()`.
 - `mean`: mean on the natural scale.
 - `sd`: standard deviation on the natural scale.
 
-```@example convert_to_logsd
+# Examples
+
+```julia
 using EpiNow2
 convert_to_logsd(5.2, 2.8)
 ```
@@ -70,7 +76,9 @@ EpiNow2's `add_breakpoints()`. Breakpoints allow a step change in Rt (see
 # Keyword Arguments
 - `dates`: dates at which to add breakpoints. Each must be in `data`.
 
-```@example add_breakpoints
+# Examples
+
+```julia
 using EpiNow2, Dates
 data = example_confirmed()
 bp = add_breakpoints(data; dates = [Date(2024, 3, 15)])
@@ -124,7 +132,9 @@ own. Mirrors EpiNow2's `fill_missing()`.
   fixed interval of more than one day, that interval is used.
 - `obs_column`: name of the column holding the counts (default `:confirm`).
 
-```@example fill_missing
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Dates
 weekly = DataFrame(
     date = Date(2024, 1, 1):Day(7):Date(2024, 1, 29),
@@ -239,7 +249,9 @@ Drop the rows before the first non-zero count. Mirrors EpiNow2's
 # Keyword Arguments
 - `obs_column`: name of the column holding the counts (default `:confirm`).
 
-```@example filter_leading_zeros
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Dates
 data = DataFrame(date = Date(2024, 1, 1) .+ Day.(0:4), confirm = [0, 0, 3, 0, 5])
 filter_leading_zeros(data)
@@ -278,7 +290,9 @@ EpiNow2's `map_prob_change()` does:
 - `prob_decrease`: probability that Rt is below 1, e.g. from
   [`prob_decrease`](@ref).
 
-```@example map_prob_change
+# Examples
+
+```julia
 using EpiNow2
 map_prob_change(0.8)
 ```
@@ -309,7 +323,9 @@ Posterior probability that Rt is below 1 on a given date.
 - `date`: the date to evaluate; `nothing` (default) uses the last date of
   the data. Returns `NaN` if the date has no Rt estimate.
 
-```@example prob_decrease
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -357,7 +373,9 @@ the observation model. No inference is done.
 # Returns
 A `DataFrame` with `:date`, `:infections` and `:reports` columns.
 
-```@example simulate_infections
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Dates
 R = DataFrame(date = Date(2024, 1, 1) .+ Day.(0:29), R = [fill(1.3, 15); fill(0.8, 15)])
 simulate_infections(
@@ -461,7 +479,9 @@ added.
 A summary `DataFrame` of expected reports by date, with `mean`, `median`,
 `sd` and the credible interval columns.
 
-```@example forecast_infections
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Dates
 gt = gt_opts(example_generation_time())
 delays = delay_opts(example_reporting_delay())
@@ -575,7 +595,9 @@ is `CrI` as a percentage. Mirrors EpiNow2's `calc_CrI()`.
 - `CrI`: the credible interval, between 0 and 1 (default 0.9).
 - `value_col`: column holding the sample values (default `:value`).
 
-```@example calc_CrI
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 samples = DataFrame(group = repeat(["a", "b"], 50), value = randn(100))
 calc_CrI(samples; by = :group, CrI = 0.5)
@@ -625,7 +647,9 @@ interval. Mirrors EpiNow2's `calc_CrIs()`.
   `[0.2, 0.5, 0.9]`).
 - `value_col`: column holding the sample values (default `:value`).
 
-```@example calc_CrIs
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 samples = DataFrame(group = repeat(["a", "b"], 50), value = randn(100))
 calc_CrIs(samples; by = :group)
@@ -667,7 +691,9 @@ Mirrors EpiNow2's `calc_summary_stats()`.
   rows.
 - `value_col`: column holding the sample values (default `:value`).
 
-```@example calc_summary_stats
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 samples = DataFrame(group = repeat(["a", "b"], 50), value = randn(100))
 calc_summary_stats(samples; by = :group)
@@ -709,7 +735,9 @@ EpiNow2's `calc_summary_measures()`.
   `[0.2, 0.5, 0.9]`).
 - `value_col`: column holding the sample values (default `:value`).
 
-```@example calc_summary_measures
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 samples = DataFrame(group = repeat(["a", "b"], 50), value = randn(100))
 calc_summary_measures(samples; by = :group)
@@ -751,7 +779,9 @@ the data, to quantify the uncertainty in its parameters.
 An [`UncertainDistribution`](@ref) with normal priors on the parameters,
 taken from the mean and standard deviation of the bootstrap estimates.
 
-```@example bootstrapped_dist_fit
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Distributions
 data = DataFrame(delay = round.(Int, rand(LogNormal(1.5, 0.5), 100)))
 bootstrapped_dist_fit(data; n_bootstraps = 20)
@@ -808,7 +838,9 @@ Read the results that [`regional_epinow`](@ref) saved with `target_folder`.
 A `Dict` from region name to a `Dict` of `DataFrame`s with keys
 `:infections`, `:reports`, `:rt` and `:growth_rate`.
 
-```@example get_regional_results
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 cases = example_confirmed()[1:30, :]
 data = vcat(
@@ -872,12 +904,14 @@ region.
 - `opts`: the options shared by all regions, e.g. from [`rt_opts`](@ref); or
   a `Dict` from region to options, whose keys are converted to strings.
 
-```@example opts_list
+# Examples
+
+```julia
 using EpiNow2
 opts_list(["north", "south"], rt_opts(rw = 7))
 ```
 
-```@example opts_list
+```julia
 opts_list(Dict("north" => rt_opts(rw = 7), "south" => rt_opts()))
 ```
 """

@@ -37,7 +37,9 @@ An `EstimateInfectionsResult` with posterior summaries by date in its
 samples in `fit`. Use `summary(result)` for the latest estimates and
 [`get_samples`](@ref) for the samples.
 
-```@example estimate_infections
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -124,7 +126,9 @@ rate, and forecast reported cases. A wrapper around
 An `EpinowResult` whose `estimates` field holds the
 `EstimateInfectionsResult`.
 
-```@example epinow
+# Examples
+
+```julia
 using EpiNow2
 result = epinow(
     example_confirmed()[1:30, :];

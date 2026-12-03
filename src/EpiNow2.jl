@@ -7,7 +7,9 @@ A Julia implementation of the EpiNow2 methodology, providing an opinionated,
 batteries-included interface for Rt estimation using Turing.jl for inference.
 
 # Quick start
-```@example EpiNow2
+# Examples
+
+```julia
 using EpiNow2
 result = epinow(
     example_confirmed()[1:30, :];
@@ -120,7 +122,9 @@ CairoMakie to be loaded.
 A `Dict` from `:infections`, `:reports`, `:rt` and `:growth_rate` to a
 `Figure`.
 
-```@example report_plots
+# Examples
+
+```julia
 using EpiNow2, CairoMakie
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -151,7 +155,9 @@ by side in one figure. Requires CairoMakie to be loaded.
 # Returns
 A `Figure`.
 
-```@example plot_summary
+# Examples
+
+```julia
 using EpiNow2, CairoMakie
 fit = estimate_infections(
     example_confirmed()[1:30, :];

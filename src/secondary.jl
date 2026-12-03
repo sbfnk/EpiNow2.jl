@@ -63,7 +63,9 @@ An `EstimateSecondaryResult` with the posterior predictive of the secondary
 observations in `predictions` (also returned by [`get_predictions`](@ref))
 and the posterior samples in `fit`.
 
-```@example estimate_secondary
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 cases = example_confirmed()[1:30, :]
 deaths = [round(Int, 0.1 * cases.confirm[max(1, t - 3)]) for t in 1:30]
@@ -163,7 +165,9 @@ of [`estimate_secondary`](@ref) with fixed parameters.
 # Returns
 A `DataFrame` with `:date`, `:primary` and `:secondary` columns.
 
-```@example simulate_secondary
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 cases = example_confirmed()
 primary = DataFrame(date = cases.date, primary = cases.confirm)
@@ -220,7 +224,9 @@ Forecast secondary observations by applying the fraction estimated by
 A summary `DataFrame` of expected secondary observations over the forecast
 horizon, or an empty `DataFrame` if `inf_result` has no forecast.
 
-```@example forecast_secondary
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 inference = inference_opts(samples = 50, warmup = 50, chains = 1, progress = false)
 cases = example_confirmed()[1:30, :]

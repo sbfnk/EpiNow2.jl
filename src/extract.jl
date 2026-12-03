@@ -115,7 +115,9 @@ and `value`.
   rather than their expectation. Other variables are unchanged. Default
   `false`.
 
-```@example get_samples
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -193,7 +195,9 @@ forecast horizon.
 - `quantiles`: quantile levels for the `:quantile` format (default
   `[0.05, 0.25, 0.5, 0.75, 0.95]`).
 
-```@example get_predictions
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -277,7 +281,9 @@ out.
 - `result`: a fit from [`estimate_infections`](@ref), [`epinow`](@ref),
   [`estimate_secondary`](@ref) or [`estimate_truncation`](@ref).
 
-```@example get_parameters
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
@@ -578,7 +584,9 @@ intervals.
 # Returns
 A summary `DataFrame` in the format of `result.reports`.
 
-```@example get_imputed_reports
+# Examples
+
+```julia
 using EpiNow2
 fit = estimate_infections(
     example_confirmed()[1:30, :];
