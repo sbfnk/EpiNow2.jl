@@ -225,8 +225,6 @@ using EpiNow2, Distributions
 discretise(LogNormal(1.6, 0.5); max = 14)
 ```
 
-# Examples
-
 ```julia
 discretise(LogNormal(1.0, 0.5); max = 14) + discretise(LogNormal(0.5, 0.3); max = 7)
 ```
