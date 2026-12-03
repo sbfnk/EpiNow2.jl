@@ -1,6 +1,16 @@
-# Run with: julia --project=test benchmark/infections_gradient.jl
-using EpiNow2, Distributions, ForwardDiff, Profile
+# Times the gradient of the log density of the infection model with the
+# default ForwardDiff chunks and with the chunk size the sampler uses
+# (`EpiNow2._resolve_adtype`), then profiles the latter. The first argument is
+# the number of days (default 60).
+#
+# Run with: julia --project=test benchmark/infections_gradient.jl [days]
+#
+# Per gradient, one thread, default chunks against the sampler chunk size:
+#   60 days:  0.94 ms against 0.57 ms
+#   120 days: 1.32 ms against 0.94 ms
+using EpiNow2, Distributions, ADTypes, ForwardDiff, Profile
 
+days = isempty(ARGS) ? 60 : parse(Int, ARGS[1])
 gt = UncertainDistribution(
     (shape, rate) -> Gamma(max(1.0e-6, shape), max(1.0e-6, 1 / rate)),
     [
@@ -14,8 +24,14 @@ inc = UncertainDistribution(
     [Normal(1.62, 0.064), truncated(Normal(0.418, 0.069); lower = 0.01)],
     14.0
 )
+data = EpiNow2.CSV.read(
+    joinpath(pkgdir(EpiNow2), "test", "reference", "example_confirmed_full.csv"),
+    EpiNow2.DataFrame
+)
+data.date = EpiNow2.Date.(data.date)
+data = first(data, days)
 assembled = EpiNow2.assemble_model(
-    EpiNow2.EpiData(first(EpiNow2.example_confirmed(), 60));
+    EpiNow2.EpiData(data);
     generation_time = gt_opts(gt),
     delays = delay_opts(inc + discretise(LogNormal(0.5, 0.5))),
     truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
@@ -23,15 +39,39 @@ assembled = EpiNow2.assemble_model(
 )
 dynamicppl = EpiNow2.Turing.DynamicPPL
 ldp = dynamicppl.LogDensityProblems
-ldf = dynamicppl.LogDensityFunction(
-    assembled.model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll()
-)
-θ = fill(0.1, ldp.dimension(ldf))
-f(x) = ldp.logdensity(ldf, x)
-ForwardDiff.gradient(f, θ)
-@time ForwardDiff.gradient(f, θ)
+
+function gradient_function(adtype)
+    ldf = dynamicppl.LogDensityFunction(
+        assembled.model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll();
+        adtype
+    )
+    θ = fill(0.1, ldp.dimension(ldf))
+    return () -> ldp.logdensity_and_gradient(ldf, θ)
+end
+
+sampler_adtype = EpiNow2._resolve_adtype(AutoForwardDiff(), assembled.model)
+for (name, adtype) in (
+        "default chunks" => AutoForwardDiff(),
+        "sampler's chunk" => sampler_adtype,
+    )
+    g = gradient_function(adtype)
+    g()
+    t = minimum(
+        @elapsed(
+            for _ in 1:100
+                g()
+            end
+        ) for _ in 1:5
+    ) / 100
+    println(
+        name, " (chunk ", something(first(typeof(adtype).parameters), "default"), "): ",
+        round(1000t; digits = 2), " ms per gradient"
+    )
+end
+
+g = gradient_function(sampler_adtype)
 Profile.clear()
 @profile for _ in 1:1000
-    ForwardDiff.gradient(f, θ)
+    g()
 end
 Profile.print(; format = :flat, sortedby = :count, mincount = 20)
