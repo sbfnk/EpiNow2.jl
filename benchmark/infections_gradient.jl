@@ -1,10 +1,11 @@
-# Times the gradient of the infection model's log density with ForwardDiff's
-# default chunks and with the sampler's (`EpiNow2._resolve_adtype`), then
-# profiles the latter. The first argument is the number of days (default 60).
+# Times the gradient of the log density of the infection model with the
+# default ForwardDiff chunks and with the chunk size the sampler uses
+# (`EpiNow2._resolve_adtype`), then profiles the latter. The first argument is
+# the number of days (default 60).
 #
 # Run with: julia --project=test benchmark/infections_gradient.jl [days]
 #
-# Per gradient, one thread, default chunks against the sampler's:
+# Per gradient, one thread, default chunks against the sampler chunk size:
 #   60 days:  0.94 ms against 0.57 ms
 #   120 days: 1.32 ms against 0.94 ms
 using EpiNow2, Distributions, ADTypes, ForwardDiff, Profile
