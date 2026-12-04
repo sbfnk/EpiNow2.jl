@@ -16,10 +16,10 @@ A Julia implementation of the [EpiNow2](https://epiforecasts.io/EpiNow2/) method
 
 ## Why EpiNow2.jl?
 
-- **Familiar interface** for users of the R package: `epinow()`, `estimate_infections()`, `estimate_secondary()`, `estimate_truncation()` and the `*_opts()` constructors keep their R names and defaults.
-- **Same model**: renewal equation with Gaussian process (HSGP), random walk or back-calculation for Rt, uncertain delay distributions, negative binomial or Poisson observations with day-of-week effects, right-truncation adjustment, population depletion and forecasting.
-- **No Stan toolchain**: inference runs in Julia through Turing.jl, with a choice of automatic differentiation backends.
-- **Multi-region estimation**: `regional_epinow()` fits regions in parallel on Julia threads.
+- `epinow()`, `estimate_infections()`, `estimate_secondary()`, `estimate_truncation()` and the `*_opts()` constructors keep the names and defaults they have in the R package.
+- It fits the same renewal-equation model as the R package, with a Gaussian process (HSGP), random walk or back-calculation for Rt, uncertain delay distributions, negative binomial or Poisson observations with day-of-week effects, right-truncation adjustment, population depletion and forecasting.
+- Inference runs in Julia through Turing.jl, with a choice of automatic differentiation backends and no Stan toolchain to install.
+- `regional_epinow()` fits several regions in parallel on Julia threads.
 
 Which R features are ported, and against which EpiNow2 commit, is tracked in [`PARITY.md`](https://github.com/sbfnk/EpiNow2.jl/blob/main/PARITY.md).
 
