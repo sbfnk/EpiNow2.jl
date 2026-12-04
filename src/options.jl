@@ -28,7 +28,9 @@ GPKernel
 Matérn kernel for the Gaussian process (a [`GPKernel`](@ref) value), the
 default. Its order is set by `matern_order` in [`gp_opts`](@ref).
 
-```@example matern
+# Examples
+
+```julia
 using EpiNow2
 gp_opts(kernel = matern, matern_order = 2.5)
 ```
@@ -41,7 +43,9 @@ matern
 Squared exponential kernel for the Gaussian process (a [`GPKernel`](@ref)
 value).
 
-```@example se
+# Examples
+
+```julia
 using EpiNow2
 gp_opts(kernel = se)
 ```
@@ -54,7 +58,9 @@ se
 Periodic kernel for the Gaussian process (a [`GPKernel`](@ref) value), with
 fundamental frequency `w0` set in [`gp_opts`](@ref).
 
-```@example periodic
+# Examples
+
+```julia
 using EpiNow2
 gp_opts(kernel = periodic, w0 = 1.0)
 ```
@@ -77,7 +83,9 @@ Negative binomial observation model (an [`ObsFamily`](@ref) value), the
 default. Its overdispersion has the prior set by `dispersion` in
 [`obs_opts`](@ref).
 
-```@example negbin
+# Examples
+
+```julia
 using EpiNow2
 obs_opts(family = negbin)
 ```
@@ -90,7 +98,9 @@ negbin
 Poisson observation model (an [`ObsFamily`](@ref) value), with no
 overdispersion.
 
-```@example poisson
+# Examples
+
+```julia
 using EpiNow2
 obs_opts(family = poisson)
 ```
@@ -113,7 +123,9 @@ ForecastMode
 Hold Rt at its last estimated value over the forecast horizon (a
 [`ForecastMode`](@ref) value), the default.
 
-```@example latest
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(future = latest)
 ```
@@ -126,7 +138,9 @@ latest
 Project Rt over the forecast horizon by continuing the Gaussian process (a
 [`ForecastMode`](@ref) value).
 
-```@example project
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(future = project)
 ```
@@ -140,7 +154,9 @@ Hold Rt fixed from `fixed_from` days before the end of the data onwards (a
 [`ForecastMode`](@ref) value), by default the seeding time. Useful when the
 most recent estimates are unreliable because of right truncation.
 
-```@example estimate
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(future = estimate, fixed_from = 4)
 ```
@@ -162,7 +178,9 @@ GPTarget
 Apply the Gaussian process to the previous Rt, i.e. `Rt = Rt-1 * GP` (a
 [`GPTarget`](@ref) value), the default.
 
-```@example gp_Rt
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(gp_on = gp_Rt)
 ```
@@ -176,7 +194,9 @@ Apply the Gaussian process to a global mean, i.e. `Rt = R0 * GP` (a
 [`GPTarget`](@ref) value). Real-time estimates revert towards the global
 mean, which may not be desirable.
 
-```@example gp_R0
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(gp_on = gp_R0)
 ```
@@ -198,7 +218,9 @@ PopPeriod
 Apply the susceptible population adjustment to forecasts only (a
 [`PopPeriod`](@ref) value), the default.
 
-```@example pop_forecast
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(pop = 1.0e6, pop_period = pop_forecast)
 ```
@@ -211,7 +233,9 @@ pop_forecast
 Apply the susceptible population adjustment to both the data period and
 forecasts (a [`PopPeriod`](@ref) value).
 
-```@example pop_all
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(pop = 1.0e6, pop_period = pop_all)
 ```
@@ -233,7 +257,9 @@ BackcalcPrior
 Back-calculation prior that multiplies reported cases, shifted back by the
 mean delay, by the Gaussian process (a [`BackcalcPrior`](@ref) value), the default.
 
-```@example bc_infections
+# Examples
+
+```julia
 using EpiNow2
 backcalc_opts(prior = bc_infections)
 ```
@@ -247,7 +273,9 @@ Back-calculation with no prior from reported cases: infections follow the
 Gaussian process alone (a [`BackcalcPrior`](@ref) value). Real-time
 performance is poor.
 
-```@example bc_none
+# Examples
+
+```julia
 using EpiNow2
 backcalc_opts(prior = bc_none)
 ```
@@ -261,7 +289,9 @@ Back-calculation in which the Gaussian process acts on the growth rate, so
 infections follow a random walk on the log scale seeded from delay-shifted
 reported cases (a [`BackcalcPrior`](@ref) value).
 
-```@example bc_growth_rate
+# Examples
+
+```julia
 using EpiNow2
 backcalc_opts(prior = bc_growth_rate)
 ```
@@ -282,7 +312,9 @@ InferenceSampler
 The No-U-Turn sampler (an [`InferenceSampler`](@ref) value), the default and
 only sampler.
 
-```@example nuts
+# Examples
+
+```julia
 using EpiNow2
 inference_opts(sampler = nuts)
 ```
@@ -322,7 +354,9 @@ Generation time distribution options.
 # Returns
 A `GTOpts` object.
 
-```@example gt_opts
+# Examples
+
+```julia
 using EpiNow2
 gt_opts(example_generation_time())
 ```
@@ -361,7 +395,9 @@ Delay distribution options, for the delays between infection and report.
 # Returns
 A `DelayOpts` object.
 
-```@example delay_opts
+# Examples
+
+```julia
 using EpiNow2
 delay_opts(example_incubation_period() + example_reporting_delay())
 ```
@@ -399,7 +435,9 @@ Right-truncation distribution options.
 # Returns
 A `TruncOpts` object.
 
-```@example trunc_opts
+# Examples
+
+```julia
 using EpiNow2
 trunc_opts(discretise(example_reporting_delay(); max = 10))
 ```
@@ -464,7 +502,9 @@ Time-varying reproduction number options.
 # Returns
 An `RtOpts` object.
 
-```@example rt_opts
+# Examples
+
+```julia
 using EpiNow2
 rt_opts(rw = 7)
 ```
@@ -516,7 +556,9 @@ to the estimation functions to switch the Gaussian process off.
 # Returns
 A `GPOpts` object.
 
-```@example gp_opts
+# Examples
+
+```julia
 using EpiNow2
 gp_opts(basis_prop = 0.1, kernel = se)
 ```
@@ -568,7 +610,9 @@ Observation model options.
 # Returns
 An `ObsOpts` object.
 
-```@example obs_opts
+# Examples
+
+```julia
 using EpiNow2
 obs_opts(family = poisson, week_effect = false)
 ```
@@ -607,7 +651,9 @@ Rt model (`rt_opts(use_rt = false)`).
 # Returns
 A `BackcalcOpts` object.
 
-```@example backcalc_opts
+# Examples
+
+```julia
 using EpiNow2
 backcalc_opts(prior_window = 7)
 ```
@@ -636,7 +682,9 @@ Forecast options.
 # Returns
 A `ForecastOpts` object.
 
-```@example forecast_opts
+# Examples
+
+```julia
 using EpiNow2
 forecast_opts(horizon = 14)
 ```
@@ -696,7 +744,9 @@ Options for the Turing.jl inference backend, in place of EpiNow2's
 # Returns
 An `InferenceOpts` object.
 
-```@example inference_opts
+# Examples
+
+```julia
 using EpiNow2
 inference_opts(samples = 500, warmup = 250, chains = 2, seed = 1)
 ```
@@ -722,7 +772,9 @@ Secondary observations that equal a convolution of previous primary
 observations, e.g. deaths predicted from reported cases (a
 [`SecondaryType`](@ref) value), the default.
 
-```@example incidence
+# Examples
+
+```julia
 using EpiNow2
 secondary_opts(incidence)
 ```
@@ -736,7 +788,9 @@ Secondary observations that are cumulative: current primary observations
 minus a convolution of secondary observations, e.g. hospital bed occupancy
 predicted from admissions (a [`SecondaryType`](@ref) value).
 
-```@example prevalence
+# Examples
+
+```julia
 using EpiNow2
 secondary_opts(prevalence)
 ```
@@ -789,7 +843,9 @@ Override the flags set by `type`:
 # Returns
 A `SecondaryOpts` object.
 
-```@example secondary_opts
+# Examples
+
+```julia
 using EpiNow2
 secondary_opts(prevalence)
 ```

@@ -32,7 +32,9 @@ its `EpinowResult` (or the error it raised). `summary(result)` gives the
 latest estimates of every region with the probability that Rt is
 decreasing.
 
-```@example regional_epinow
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 cases = example_confirmed()[1:30, :]
 data = vcat(
