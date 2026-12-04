@@ -65,7 +65,9 @@ truncation distribution, to pass to [`trunc_opts`](@ref) for
 [`epinow`](@ref) or [`estimate_infections`](@ref). For a composite
 `truncation`, the fixed parts are kept alongside the fitted one.
 
-```@example estimate_truncation
+# Examples
+
+```julia
 using EpiNow2, DataFrames
 full = example_confirmed()[1:30, :]
 snapshots = map([20, 25, 30]) do last_day

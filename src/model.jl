@@ -1259,7 +1259,9 @@ the calculation differentiable with automatic differentiation.
 # Keyword Arguments
 - `newton_steps`: number of Newton steps (default 2).
 
-```@example R_to_growth
+# Examples
+
+```julia
 using EpiNow2
 R_to_growth(1.5, [0.2, 0.5, 0.3])
 ```

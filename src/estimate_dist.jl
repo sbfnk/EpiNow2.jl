@@ -246,7 +246,9 @@ and standard deviation of each parameter, ready for [`delay_opts`](@ref),
 [`gt_opts`](@ref) or [`trunc_opts`](@ref). Its `chain` field holds the
 posterior samples.
 
-```@example estimate_dist
+# Examples
+
+```julia
 using EpiNow2, DataFrames, Distributions
 data = DataFrame(delay = round.(Int, rand(LogNormal(1.5, 0.5), 100)))
 fit = estimate_dist(
