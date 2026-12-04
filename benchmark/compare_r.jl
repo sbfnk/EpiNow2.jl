@@ -5,10 +5,9 @@
 #
 # Run with: julia --project=test benchmark/compare_r.jl [days] [seed]
 #
-# Seed 1, one thread, R 1.9.0 (rstan) and Julia fitting at the same time:
-#            Julia                                    R
-#   60 days:  79 s, 469 gradients/iter, 0.224 ms      81 s, 377/iter, 0.279 ms
-#   120 days: 231 s, 529 gradients/iter, 0.582 ms     141 s, 533/iter, 0.342 ms
+# 120 days, seeds 1 to 3, one thread, Julia and R run one after the other:
+#   Julia: 157 to 221 s, 574 to 700 gradients/iter, 0.365 to 0.42 ms per gradient
+#   R:     105 to 130 s, 494 to 567 gradients/iter, 0.277 to 0.299 ms per gradient
 using EpiNow2, Distributions, Random
 
 days = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 60
