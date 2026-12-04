@@ -7,5 +7,5 @@ EpiNow2 = "104aee9f-613f-4156-b2ce-c4bbd753b83e"
 EpiNow2 = {path = "../.."}
 
 [compat]
-EpiAwarePackageTools = "0.3, 0.4"
+EpiAwarePackageTools = "0.5"
 JET = "0.11, 0.12, 0.13"
