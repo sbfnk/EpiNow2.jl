@@ -165,6 +165,22 @@ end
     @test all(==(4) ∘ length, result.fit.chain[:bp_effects])
 end
 
+@testitem "back-calculation without Rt" setup = [TestSetup] begin
+    result = estimate_infections(
+        _test_data();
+        generation_time = gt_opts(LogNormal(1.6, 0.5)),
+        delays = delay_opts(Dirac(0.0)),
+        rt = rt_opts(use_rt = false),
+        obs = obs_opts(week_effect = false),
+        forecast = forecast_opts(horizon = 0),
+        inference = _fast_inference(),
+        verbose = false
+    )
+    @test result isa EpiNow2.EstimateInfectionsResult
+    @test nrow(result.rt) == 30
+    @test all(isfinite, result.rt.median)
+end
+
 @testitem "log Rt is centred on R_mean over the observed window" setup = [TestSetup] begin
     for (rt, gp) in (
             (rt_opts(), gp_opts()),
