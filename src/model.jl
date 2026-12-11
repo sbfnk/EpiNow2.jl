@@ -1313,8 +1313,8 @@ _uncertain_component_pmf(ud, θ) =
     discretise_ad(ud.constructor(θ...), Int(ud.max))
 
 # Evaluates the PMF with one dual per own parameter, then applies the chain
-# rule to the partials of the model parameters. The PMF and its Jacobian are
-# cached per task for the last parameter values of each component.
+# rule to the partials of the model parameters. Each task keeps the PMF and its
+# Jacobian for the last parameter values of each component.
 function _uncertain_component_pmf(
         ud, θ::AbstractVector{<:ForwardDiff.Dual{T}}
     ) where {T}
