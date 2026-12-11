@@ -51,10 +51,10 @@ reason.
 | `generation_time_opts()` / `gt_opts()` | ✅ matched | 8454b076 | |
 | `delay_opts()`                | ✅ matched     | 8454b076   | |
 | `trunc_opts()`                | ✅ matched     | 8454b076   | |
-| `rt_opts()`                   | ⚠️ partial     | 557bbe08   | v1.8 changed `pop` to require `Fixed(pop)` — `.jl` accepts plain numeric. `use_rt = false` (back-calculation) throws until it matches R (see `backcalc_opts()`). |
+| `rt_opts()`                   | ⚠️ partial     | 557bbe08   | v1.8 changed `pop` to require `Fixed(pop)` — `.jl` accepts plain numeric. `use_rt = false` (back-calculation) matches R (see `backcalc_opts()`). |
 | `gp_opts()`                   | ✅ matched     | 115424bc   | `basis_prop` and `boundary_scale` default to `nothing` and are chosen from the lengthscale prior quantiles (#1562, #1625); lengthscale rescaled by `max(n - 1, 1)`; post-fit lengthscale range warning. `gp = nothing` switches the GP off. |
 | `obs_opts()`                  | ✅ matched     | 8454b076   | |
-| `backcalc_opts()`             | ❌ missing     | 557bbe08   | Fitting with `use_rt = false` throws: the infection prior shifts cases later where R shifts them earlier and skips `prior_window` smoothing, the seeding period and `rt_window` (#35). `test6` in `test/validate_against_r.jl` is marked as a known divergence. |
+| `backcalc_opts()`             | ✅ matched     | 557bbe08   | Fitting with `use_rt = false` follows R's `create_shifted_cases()` prior, seeding period and `rt_window` smoothing. Checked against R by `test6` in `test/validate_against_r.jl`. |
 | `forecast_opts()`             | ✅ matched     | 8454b076   | |
 | `secondary_opts()`            | ✅ matched     | 8454b076   | |
 | `inference_opts()`            | N/A (Julia)    | 115424bc   | Julia analogue of `stan_*_opts`. Defaults follow `stan_sampling_opts()`: warmup 500 (#1480), `samples` is the total across chains, and chains start `R_mean` from a draw of the Rt prior (#1479). |
