@@ -258,7 +258,12 @@ end
         obs = obs_opts(week_effect = false), forecast = forecast_opts(horizon = 0)
     )
     gt = assembled.model.args.gt_pmf
-    gq = assembled.model()
+    # Fix a growing epidemic that reaches a large share of the population,
+    # so depletion changes Rt on every draw of the remaining parameters.
+    model = EpiNow2.Turing.condition(
+        assembled.model; R_mean = 2.0, log_initial_infections = log(20.0)
+    )
+    gq = model()
     inf = gq.infections
     @test maximum(abs.(gq.R .- gq.R_unadjusted)) > 1.0e-3
     for s in (length(gt) + 1):length(inf)
