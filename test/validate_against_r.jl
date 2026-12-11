@@ -95,6 +95,13 @@ end
 # R discretises its fixed delays with an explicit maximum, so these do too.
 const GT = discretise(LogNormal(1.6, 0.5); max = 14)
 const DELAY = discretise(LogNormal(0.5, 0.5); max = 10)
+# R's `max = 14` bounds the support, giving delays 0 to 13, where
+# `discretise(max = 14)` covers 0 to 14. Back-calculated Rt follows the
+# generation time pmf closely, so test6 uses R's support; the trailing zero
+# keeps the seeding time at the maximum of 14.
+const GT_R = EpiNow2.NonParametricDist(
+    [discretise(LogNormal(1.6, 0.5); max = 13).pmf; 0.0]
+)
 const NO_WEEK = obs_opts(week_effect = false)
 
 function run_infections(data; kwargs...)
@@ -113,9 +120,7 @@ end
 # tracks it. They are recorded as broken, whether the fit throws or disagrees;
 # `@test_broken` fails once a fit agrees with R, which is the cue to drop the
 # scenario from here.
-const KNOWN_DIVERGENCES = Dict(
-    "test6" => "back-calculation prior differs from R (https://github.com/sbfnk/EpiNow2.jl/issues/35)",
-)
+const KNOWN_DIVERGENCES = Dict{String, String}()
 
 const INFECTION_SCENARIOS = [
     (
@@ -156,7 +161,7 @@ const INFECTION_SCENARIOS = [
     (
         "test6", "Back-calculation without Rt",
         data -> run_infections(
-            data; generation_time = gt_opts(GT), delays = delay_opts(DELAY),
+            data; generation_time = gt_opts(GT_R), delays = delay_opts(DELAY),
             obs = NO_WEEK, rt = rt_opts(use_rt = false)
         ),
     ),

@@ -72,7 +72,7 @@ reason.
 | Day-of-week effect                         | ✅ matched | 8454b076   | |
 | Truncation adjustment                      | ✅ matched | 8454b076   | |
 | Uncertain delay/gt distributions           | ✅ matched | 115424bc   | Prior weighted by the number of observed days per delay with `weight_prior`, as in R. Mixed fixed and uncertain composite delays keep the fixed part. Nonparametric delays with a Dirichlet prior (#1338) not ported. |
-| Back-calculation (no Rt)                   | ❌ missing | 557bbe08   | Throws until the prior on infections matches R (#35); see `backcalc_opts()`. |
+| Back-calculation (no Rt)                   | ✅ matched | 557bbe08   | Prior from `create_shifted_cases()` and Rt from `calculate_Rt()`, including `prior_window` and `rt_window`. Checked against R by `test6` in `test/validate_against_r.jl`. |
 | Accumulation of irregularly-reported data  | ✅ matched | 8454b076   | `accumulate::Vector{Bool}` column on `EpiData`, plus user-facing `fill_missing()` helper that auto-detects fixed reporting intervals. |
 | NegBin / Poisson likelihood                | ✅ matched | 8454b076   | |
 | Power-likelihood weighting                 | ✅ matched | 8454b076   | |
