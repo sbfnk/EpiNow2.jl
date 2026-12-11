@@ -493,10 +493,10 @@ Generative process:
             all_infections = Vector{T}(undef, seeding_time + total_times)
             all_infections[1:seeding_time] .= initial_infections
             cum_inf = sum(initial_infections)
-            # Track depletion-adjusted Rt = R * (S / pop) for time steps
-            # where the depletion model is active. R itself is the
-            # transmission Rt assuming a fully susceptible population
-            # (mirrors EpiNow2 R v1.8 R / R_unadjusted split).
+            # The depletion-adjusted Rt is the realised ratio of new
+            # infections to infectiousness, as in R's calculate_Rt (with its
+            # 1e-5 floor). R itself is the transmission Rt assuming a fully
+            # susceptible population (R's R / R_unadjusted split).
             R_adjusted = Vector{T}(undef, total_times)
 
             for s in 1:total_times
@@ -511,11 +511,10 @@ Generative process:
                     susceptible = max(pop_floor, pop - cum_inf)
                     exp_adj = exp(-R[s] * infectiousness / susceptible)
                     all_infections[t] = susceptible * max(0.0, 1.0 - exp_adj)
-                    R_adjusted[s] = R[s] * (susceptible / pop)
                 else
                     all_infections[t] = R[s] * infectiousness
-                    R_adjusted[s] = R[s]
                 end
+                R_adjusted[s] = all_infections[t] / (1.0e-5 + infectiousness)
                 cum_inf += all_infections[t]
             end
         else
@@ -948,6 +947,13 @@ function assemble_model(
         gp::Union{GPOpts, Nothing},
         obs::ObsOpts,
         forecast::ForecastOpts
+    )
+    rt.use_rt || throw(
+        ArgumentError(
+            "back-calculation (`rt_opts(use_rt = false)`) is not available yet: " *
+                "its prior on infections and its Rt do not match R EpiNow2 " *
+                "(https://github.com/sbfnk/EpiNow2.jl/issues/35)"
+        )
     )
     n_times = length(data)
     n_forecast = forecast.horizon

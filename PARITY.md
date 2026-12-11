@@ -51,10 +51,10 @@ reason.
 | `generation_time_opts()` / `gt_opts()` | ✅ matched | 8454b076 | |
 | `delay_opts()`                | ✅ matched     | 8454b076   | |
 | `trunc_opts()`                | ✅ matched     | 8454b076   | |
-| `rt_opts()`                   | ⚠️ partial     | 8454b076   | v1.8 changed `pop` to require `Fixed(pop)` — `.jl` accepts plain numeric. Adjusted vs unadjusted Rt outputs from v1.8 not mirrored. |
+| `rt_opts()`                   | ⚠️ partial     | 557bbe08   | v1.8 changed `pop` to require `Fixed(pop)` — `.jl` accepts plain numeric. `use_rt = false` (back-calculation) throws until it matches R (see `backcalc_opts()`). |
 | `gp_opts()`                   | ✅ matched     | 115424bc   | `basis_prop` and `boundary_scale` default to `nothing` and are chosen from the lengthscale prior quantiles (#1562, #1625); lengthscale rescaled by `max(n - 1, 1)`; post-fit lengthscale range warning. `gp = nothing` switches the GP off. |
 | `obs_opts()`                  | ✅ matched     | 8454b076   | |
-| `backcalc_opts()`             | ✅ matched     | 8454b076   | |
+| `backcalc_opts()`             | ❌ missing     | 557bbe08   | Fitting with `use_rt = false` throws: the infection prior shifts cases later where R shifts them earlier and skips `prior_window` smoothing, the seeding period and `rt_window` (#35). `test6` in `test/validate_against_r.jl` is marked as a known divergence. |
 | `forecast_opts()`             | ✅ matched     | 8454b076   | |
 | `secondary_opts()`            | ✅ matched     | 8454b076   | |
 | `inference_opts()`            | N/A (Julia)    | 115424bc   | Julia analogue of `stan_*_opts`. Defaults follow `stan_sampling_opts()`: warmup 500 (#1480), `samples` is the total across chains, and chains start `R_mean` from a draw of the Rt prior (#1479). |
@@ -68,11 +68,11 @@ reason.
 | Random-walk Rt                             | ✅ matched | 115424bc   | Built as breakpoints every `rw` days, held over the forecast unless `future = project`, and combined with the GP unless `gp = nothing`, as in R. |
 | Gaussian process Rt (HSGP, Matern/SE/periodic) | ✅ matched | 115424bc | Centred intercept: `R_mean` is the mean of Rt over the observed window and the Rt prior applies to R[1] with the Jacobian from #1478 (#1396, #1429). |
 | Breakpoints on Rt                          | ✅ matched | 115424bc   | Breakpoint path centred over the observed window (#1429). |
-| Population adjustment / depletion          | ✅ matched | 8454b076   | v1.8 split into `R` (adjusted) and `R_unadjusted` (transmission) honoured. |
+| Population adjustment / depletion          | ✅ matched | 557bbe08   | `R` (adjusted, infections over infectiousness as in R's `calculate_Rt()`) and `R_unadjusted` (transmission). Checked against R by `test8` in `test/validate_against_r.jl`. |
 | Day-of-week effect                         | ✅ matched | 8454b076   | |
 | Truncation adjustment                      | ✅ matched | 8454b076   | |
 | Uncertain delay/gt distributions           | ✅ matched | 115424bc   | Prior weighted by the number of observed days per delay with `weight_prior`, as in R. Mixed fixed and uncertain composite delays keep the fixed part. Nonparametric delays with a Dirichlet prior (#1338) not ported. |
-| Back-calculation (no Rt)                   | ✅ matched | 8454b076   | |
+| Back-calculation (no Rt)                   | ❌ missing | 557bbe08   | Throws until the prior on infections matches R (#35); see `backcalc_opts()`. |
 | Accumulation of irregularly-reported data  | ✅ matched | 8454b076   | `accumulate::Vector{Bool}` column on `EpiData`, plus user-facing `fill_missing()` helper that auto-detects fixed reporting intervals. |
 | NegBin / Poisson likelihood                | ✅ matched | 8454b076   | |
 | Power-likelihood weighting                 | ✅ matched | 8454b076   | |

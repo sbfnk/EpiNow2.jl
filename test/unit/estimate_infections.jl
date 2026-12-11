@@ -165,6 +165,20 @@ end
     @test all(==(4) ∘ length, result.fit.chain[:bp_effects])
 end
 
+@testitem "back-calculation throws until it matches R" setup = [TestSetup] begin
+    err = @test_throws ArgumentError estimate_infections(
+        _test_data();
+        generation_time = gt_opts(LogNormal(1.6, 0.5)),
+        delays = delay_opts(Dirac(0.0)),
+        rt = rt_opts(use_rt = false),
+        obs = obs_opts(week_effect = false),
+        forecast = forecast_opts(horizon = 0),
+        inference = _fast_inference(),
+        verbose = false
+    )
+    @test occursin("back-calculation", sprint(showerror, err.value))
+end
+
 @testitem "log Rt is centred on R_mean over the observed window" setup = [TestSetup] begin
     for (rt, gp) in (
             (rt_opts(), gp_opts()),
@@ -230,6 +244,32 @@ end
         verbose = false
     )
     @test result_nopop.rt.median == result_nopop.rt_unadjusted.median
+end
+
+@testitem "depletion-adjusted Rt is infections over infectiousness" setup = [TestSetup] begin
+    # R's calculate_Rt defines the adjusted Rt as the realised ratio of new
+    # infections to infectiousness, with a 1e-5 floor on infectiousness.
+    assembled = EpiNow2.assemble_model(
+        EpiNow2.EpiData(_test_data());
+        generation_time = gt_opts(LogNormal(1.6, 0.5)),
+        delays = delay_opts(Dirac(0.0)), truncation = trunc_opts(),
+        rt = rt_opts(pop = 1000.0, pop_period = pop_all),
+        backcalc = backcalc_opts(), gp = gp_opts(),
+        obs = obs_opts(week_effect = false), forecast = forecast_opts(horizon = 0)
+    )
+    gt = assembled.model.args.gt_pmf
+    # Fix a growing epidemic that reaches a large share of the population,
+    # so depletion changes Rt on every draw of the remaining parameters.
+    model = EpiNow2.Turing.condition(
+        assembled.model; R_mean = 2.0, log_initial_infections = log(20.0)
+    )
+    gq = model()
+    inf = gq.infections
+    @test maximum(abs.(gq.R .- gq.R_unadjusted)) > 1.0e-3
+    for s in (length(gt) + 1):length(inf)
+        infectiousness = sum(inf[s - j] * gt[j] for j in eachindex(gt))
+        @test gq.R[s] ≈ inf[s] / (1.0e-5 + infectiousness) rtol = 1.0e-8
+    end
 end
 
 @testitem "prior-predictive mode" setup = [TestSetup] begin
