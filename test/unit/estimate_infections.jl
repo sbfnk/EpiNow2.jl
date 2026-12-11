@@ -465,7 +465,6 @@ end
         obs = obs_opts(), forecast = forecast_opts()
     ).metadata.seeding_time
     # max(round(sum of delay means), maximum generation time, 1)
-    # The generation time PMF covers delays 0 to 9, so its maximum is 9.
     @test seeding(Dirac(0.0)) == 9
     @test seeding(LogNormal(1.6, 0.5)) == 9
     @test seeding(LogNormal(2.5, 0.5)) == round(Int, exp(2.5 + 0.5^2 / 2))

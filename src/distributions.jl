@@ -213,9 +213,8 @@ The PMF is 0-indexed: `pmf[1]` = P(delay = 0), `pmf[2]` = P(delay = 1), etc.
 - `d`: the delay distribution to discretise.
 
 # Keyword Arguments
-- `max`: number of delays covered, as in R's `max`: the PMF covers delays 0
-  to `max - 1`. If `nothing` (default), it is the `1 - cdf_cutoff` quantile of
-  `d`, rounded up.
+- `max`: number of delays covered (delays 0 to `max - 1`). If `nothing`
+  (default), it is the `1 - cdf_cutoff` quantile of `d`, rounded up.
 - `cdf_cutoff`: tail probability dropped when `max` is not given (default
   0.001).
 

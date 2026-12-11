@@ -6,7 +6,6 @@
     @test sum(d.pmf) ≈ 1.0
     @test all(d.pmf .>= 0)
 
-    # `max = n` covers n delays (0 to n - 1), as in R
     @test length(d.pmf) == 14
     @test length(discretise(LogNormal(1.6, 0.5); max = 5).pmf) == 5
     @test length(EpiNow2.discretise_ad(LogNormal(1.6, 0.5), 14)) == 14
