@@ -95,10 +95,8 @@ end
 # R discretises its fixed delays with an explicit maximum, so these do too.
 const GT = discretise(LogNormal(1.6, 0.5); max = 14)
 const DELAY = discretise(LogNormal(0.5, 0.5); max = 10)
-# R's `max = 14` bounds the support, giving delays 0 to 13, where
-# `discretise(max = 14)` covers 0 to 14. Back-calculated Rt follows the
-# generation time pmf closely, so test6 uses R's support; the trailing zero
-# keeps the seeding time at the maximum of 14.
+# R's `max = 14` gives delays 0 to 13; the trailing zero keeps the seeding
+# time at 14.
 const GT_R = EpiNow2.NonParametricDist(
     [discretise(LogNormal(1.6, 0.5); max = 13).pmf; 0.0]
 )

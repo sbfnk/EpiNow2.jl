@@ -547,8 +547,6 @@ Generative process:
 
         exp_noise = exp.(noise)
 
-        # As R's `deconvolve_infections()`: the seeding period is part of
-        # the deconvolved series, with a floor of 1e-5.
         all_infections = if backcalc_prior == bc_infections
             1.0e-5 .+ shifted_cases .* exp_noise
         elseif backcalc_prior == bc_none
@@ -565,8 +563,6 @@ Generative process:
         end
         infections = all_infections[(seeding_time + 1):end]
 
-        # Rt from the back-calculated infections as R's `calculate_Rt()`:
-        # infections over infectiousness, averaged over a centred window.
         gt_len = length(gt_pmf)
         raw_R = [
             all_infections[seeding_time + s] / (
@@ -939,10 +935,9 @@ end
 """
     _shifted_cases(confirm, shift, window, horizon)
 
-Reported cases moved earlier by `shift` days, smoothed with a rolling mean
-over `window` days and extended by a log-linear fit to the last `window + 1`
-smoothed days, as R's `create_shifted_cases()`. The result covers `shift`
-seeding days, the observations and `horizon` forecast days.
+Reported cases moved earlier by `shift` days, smoothed over `window` days and
+extended by a log-linear fit, as R's `create_shifted_cases()`. Returns values
+for the `shift` seeding days, the observations and `horizon` forecast days.
 """
 function _shifted_cases(confirm, shift::Int, window::Int, horizon::Int)
     x = vcat(
@@ -950,8 +945,6 @@ function _shifted_cases(confirm, shift::Int, window::Int, horizon::Int)
     )
     n = length(x)
     moved = [i + shift <= n ? x[i + shift] : NaN for i in 1:n]
-    # Centred rolling mean over the values present, ending
-    # `floor(window / 2)` days ahead.
     ahead = window ÷ 2
     smoothed = map(1:n) do i
         vals = filter(!isnan, moved[max(1, i + ahead - window + 1):min(n, i + ahead)])
