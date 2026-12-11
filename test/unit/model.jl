@@ -102,7 +102,6 @@ end
     calls[] = 0
     @test ForwardDiff.jacobian(f, y, cfg) ≈ ForwardDiff.jacobian(reference, y)
     @test calls[] == 1
-    # New parameter values are not served from the previous gradient
     y2 = [0.3, 1.7, 0.4, 2.0]
     @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
     @test calls[] == 2
