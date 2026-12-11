@@ -110,8 +110,9 @@ function run_infections(data; kwargs...)
 end
 
 # Scenarios where the port is known to differ from R, with the issue that
-# tracks it. `@test_broken` fails once the scenario agrees with R, which is
-# the cue to drop it from here.
+# tracks it. They are recorded as broken, whether the fit throws or disagrees;
+# `@test_broken` fails once a fit agrees with R, which is the cue to drop the
+# scenario from here.
 const KNOWN_DIVERGENCES = Dict(
     "test6" => "back-calculation prior differs from R (https://github.com/sbfnk/EpiNow2.jl/issues/35)",
 )
@@ -265,7 +266,17 @@ function run_validation()
 
             ref = load_reference(name)
             println("Running Julia model...")
-            result = runner(ref.input)
+            result = try
+                runner(ref.input)
+            catch err
+                # A known divergence may still be switched off with an error.
+                haskey(KNOWN_DIVERGENCES, name) || rethrow()
+                @info "$name is not available: $(KNOWN_DIVERGENCES[name])" err
+                @testset "$description" begin
+                    @test_broken false
+                end
+                continue
+            end
 
             # Compare Rt
             rt_comp = compare_summaries(result.rt, ref.rt, "Rt")

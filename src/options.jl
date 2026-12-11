@@ -477,8 +477,9 @@ Time-varying reproduction number options.
 - `prior`: prior on the initial reproduction number. Defaults to a lognormal
   distribution with mean 1 and standard deviation 1.
 - `use_rt`: should Rt be used to generate infections and hence reported
-  cases (default `true`)? If `false`, infections are back-calculated (see
-  [`backcalc_opts`](@ref)).
+  cases (default `true`)? `false` selects back-calculation (see
+  [`backcalc_opts`](@ref)), which is not available yet and throws an error
+  until it matches R EpiNow2.
 - `rw`: step size of a random walk on Rt in days; 0 (default) means no random
   walk, 7 a weekly random walk. The random walk is combined with the Gaussian
   process unless `gp = nothing` is passed to the estimation function, as in
@@ -636,7 +637,8 @@ end
     backcalc_opts(; prior = bc_infections, prior_window = 14, rt_window = 1)
 
 Back-calculation options, used when infections are deconvolved without an
-Rt model (`rt_opts(use_rt = false)`).
+Rt model (`rt_opts(use_rt = false)`). Back-calculation is not available yet:
+fitting with `use_rt = false` throws an error until it matches R EpiNow2.
 
 # Keyword Arguments
 - `prior`: the prior used when deconvolving, a [`BackcalcPrior`](@ref):

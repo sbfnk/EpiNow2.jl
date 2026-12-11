@@ -564,17 +564,15 @@ Generative process:
             error("Unknown backcalc prior: $backcalc_prior")
         end
 
-        # Compute Rt post-hoc via Cori method: R[t] = infections[t] / infectiousness[t].
-        # The 1e-5 floor matches R's calculate_Rt and covers the first day,
-        # which has no earlier infections to sum over.
+        # Compute Rt post-hoc via Cori method: R[t] = infections[t] / infectiousness[t]
         gt_len = length(gt_pmf)
         R = [
-            infections[t] / (
-                1.0e-5 + sum(
-                    (infections[t - s] * gt_pmf[s] for s in 1:min(t - 1, gt_len));
-                    init = zero(eltype(infections))
+            let infectiousness = sum(
+                    infections[max(t - s, 1)] * gt_pmf[s]
+                        for s in 1:min(t - 1, gt_len)
                 )
-            )
+                infectiousness > 1.0e-10 ? infections[t] / infectiousness : 1.0
+            end
                 for t in 1:total_times
         ]
         log_R = log.(R)
@@ -949,6 +947,13 @@ function assemble_model(
         gp::Union{GPOpts, Nothing},
         obs::ObsOpts,
         forecast::ForecastOpts
+    )
+    rt.use_rt || throw(
+        ArgumentError(
+            "back-calculation (`rt_opts(use_rt = false)`) is not available yet: " *
+                "its prior on infections and its Rt do not match R EpiNow2 " *
+                "(https://github.com/sbfnk/EpiNow2.jl/issues/35)"
+        )
     )
     n_times = length(data)
     n_forecast = forecast.horizon

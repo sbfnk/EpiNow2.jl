@@ -20,8 +20,7 @@ approximate Gaussian process prior.
 - `delays`: delays from infection to report, from [`delay_opts`](@ref).
 - `truncation`: right truncation of recent data, from
   [`trunc_opts`](@ref).
-- `rt`: reproduction number options from [`rt_opts`](@ref). Use
-  `rt_opts(use_rt = false)` to back-calculate infections instead.
+- `rt`: reproduction number options from [`rt_opts`](@ref).
 - `backcalc`: back-calculation options from [`backcalc_opts`](@ref).
 - `gp`: Gaussian process options from [`gp_opts`](@ref), or `nothing` to
   switch the Gaussian process off (for example with a random walk).
