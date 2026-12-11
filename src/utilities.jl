@@ -771,8 +771,9 @@ the data, to quantify the uncertainty in its parameters.
 
 # Keyword Arguments
 - `family`: the distribution to fit, `:lognormal` (default) or `:gamma`.
-- `max_delay`: maximum delay in days, also used as the maximum of the
-  returned distribution (default 30).
+- `max_delay`: delays up to and including this are fitted. It is also the
+  number of delays covered by the returned distribution, which spans delays
+  `0` to `max_delay - 1` (default 30).
 - `n_bootstraps`: number of bootstrap resamples (default 100).
 
 # Returns

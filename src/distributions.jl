@@ -37,7 +37,8 @@ model.
   `Distribution`, e.g. `(μ, σ) -> LogNormal(μ, σ)`.
 - `param_priors`: prior distributions on the parameters, in the order
   `constructor` takes them.
-- `max`: maximum delay in days used when discretising.
+- `max`: number of delays covered when discretising, i.e. delays `0` to
+  `max - 1`.
 
 # Examples
 
