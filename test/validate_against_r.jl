@@ -113,7 +113,7 @@ end
 # tracks it. `@test_broken` fails once the scenario agrees with R, which is
 # the cue to drop it from here.
 const KNOWN_DIVERGENCES = Dict(
-    "test6" => "back-calculation prior differs from R's create_shifted_cases()",
+    "test6" => "back-calculation prior differs from R (https://github.com/sbfnk/EpiNow2.jl/issues/35)",
 )
 
 const INFECTION_SCENARIOS = [
