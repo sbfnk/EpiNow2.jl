@@ -1,0 +1,42 @@
+# PACKAGE-OWNED: not part of the managed EpiAware workflows.
+#
+# Fits every scenario in test/validate_against_r.jl and compares the results
+# with the committed R EpiNow2 references in test/reference/. Each scenario is
+# a full MCMC fit, so this runs weekly and on demand instead of on every push.
+# The references come from test/generate_r_reference.R, run by hand, because
+# producing them needs R, EpiNow2 and a Stan toolchain.
+name: Validate against R
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "Comma-separated scenario names (e.g. test1,test5); empty runs all"
+        required: false
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: "1"
+      - uses: julia-actions/cache@v3
+      - name: Instantiate test environment
+        run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
+      - name: Compare against R references
+        env:
+          EPINOW2_R_SCENARIOS: ${{ inputs.scenarios }}
+        run: julia --project=test test/validate_against_r.jl
