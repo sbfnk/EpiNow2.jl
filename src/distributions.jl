@@ -213,8 +213,9 @@ The PMF is 0-indexed: `pmf[1]` = P(delay = 0), `pmf[2]` = P(delay = 1), etc.
 - `d`: the delay distribution to discretise.
 
 # Keyword Arguments
-- `max`: maximum delay in days. If `nothing` (default), it is the
-  `1 - cdf_cutoff` quantile of `d`, rounded up.
+- `max`: number of delays covered, as in R's `max`: the PMF covers delays 0
+  to `max - 1`. If `nothing` (default), it is the `1 - cdf_cutoff` quantile of
+  `d`, rounded up.
 - `cdf_cutoff`: tail probability dropped when `max` is not given (default
   0.001).
 
@@ -240,8 +241,8 @@ function discretise(
         Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
     end
 
-    cd = double_interval_censored(d; interval = 1, upper = max_val + 1)
-    pmf = [pdf(cd, k) for k in 0:max_val]
+    cd = double_interval_censored(d; interval = 1, upper = max_val)
+    pmf = [pdf(cd, k) for k in 0:(max_val - 1)]
 
     # Remove trailing near-zeros
     last_nonzero = findlast(x -> x > 1.0e-10, pmf)
@@ -328,7 +329,7 @@ end
 """
     discretise_ad(d::Distribution, max_val::Int)
 
-Discretise a continuous distribution into a PMF over delays `0:max_val`
+Discretise a continuous distribution into a PMF over delays `0:(max_val - 1)`
 using double interval censoring, normalised to sum to one. AD-compatible
 for use inside Turing `@model` functions.
 
@@ -336,7 +337,7 @@ Uses CensoredDistributions.jl which supports ForwardDiff through
 both LogNormal and Gamma distribution parameters.
 """
 function discretise_ad(d::Distribution, max_val::Int)
-    # Truncating at `max_val + 1` and renormalising is the same as dividing
+    # Truncating at `max_val` and renormalising is the same as dividing
     # by the sum of the PMF, so the primary-censored CDF is used directly:
     # a truncated distribution would recompute its normalising constant at
     # every boundary. Adjacent delay intervals share a boundary, so the CDF
@@ -344,10 +345,10 @@ function discretise_ad(d::Distribution, max_val::Int)
     pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
     lo, hi = minimum(pc), maximum(pc)
     T = promote_type(Distributions.partype(d), Float64)
-    cdfs = map(0:(max_val + 1)) do k
+    cdfs = map(0:max_val) do k
         k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
     end
-    pmf = map(0:max_val) do k
+    pmf = map(0:(max_val - 1)) do k
         p = cdfs[k + 2] - cdfs[k + 1]
         p > 0 ? p : zero(p)
     end
