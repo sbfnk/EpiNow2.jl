@@ -936,7 +936,7 @@ end
     _shifted_cases(confirm, shift, window, horizon)
 
 Reported cases moved earlier by `shift` days, smoothed over `window` days and
-extended by a log-linear fit, as R's `create_shifted_cases()`. Returns values
+extended by a log-linear fit, following R's `create_shifted_cases()`. Returns values
 for the `shift` seeding days, the observations and `horizon` forecast days.
 """
 function _shifted_cases(confirm, shift::Int, window::Int, horizon::Int)
