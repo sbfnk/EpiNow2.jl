@@ -1331,21 +1331,32 @@ end
 _uncertain_component_pmf(ud, θ) =
     discretise_ad(ud.constructor(θ...), Int(ud.max))
 
-# Evaluates the PMF once with one dual per own parameter, then applies the
-# chain rule to the partials of the model parameters.
+# Evaluates the PMF with one dual per own parameter, then applies the chain
+# rule to the partials of the model parameters. Each task keeps the PMF and its
+# Jacobian for the last parameter values of each component.
 function _uncertain_component_pmf(
         ud, θ::AbstractVector{<:ForwardDiff.Dual{T}}
     ) where {T}
     x = ForwardDiff.value.(θ)
-    pmf_at(p) = discretise_ad(ud.constructor(p...), Int(ud.max))
-    pmf = _pmf_with_partials(pmf_at, x, Val(length(x)))
     N = length(x)
+    cache = get!(() -> IdDict{Any, Any}(), task_local_storage(), :_epinow2_pmf_cache)
+    entry = get(cache, ud, nothing)
+    if entry === nothing || entry.x != x
+        pmf_at(p) = discretise_ad(ud.constructor(p...), Int(ud.max))
+        pmf = _pmf_with_partials(pmf_at, x, Val(N))
+        entry = (
+            x = x,
+            values = ForwardDiff.value.(pmf),
+            jacobian = [ForwardDiff.partials(pmf[k], j) for k in eachindex(pmf), j in 1:N],
+        )
+        cache[ud] = entry
+    end
     partials = ForwardDiff.partials.(θ)
     return [
         ForwardDiff.Dual{T}(
-            ForwardDiff.value(pmf[k]),
-            sum(ForwardDiff.partials(pmf[k], j) * partials[j] for j in 1:N)
-        ) for k in eachindex(pmf)
+            entry.values[k],
+            sum(entry.jacobian[k, j] * partials[j] for j in 1:N)
+        ) for k in eachindex(entry.values)
     ]
 end
 
