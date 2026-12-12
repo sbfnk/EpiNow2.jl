@@ -116,7 +116,7 @@ function estimate_truncation(
     trunc = isempty(trunc_uncertain) ? nothing : only(trunc_uncertain)
     trunc_fixed_pmf = _fixed_pmf(truncation.dist)
     max_trunc = length(trunc_fixed_pmf) - 1 +
-        (isnothing(trunc) ? 0 : Int(trunc.max))
+        (isnothing(trunc) ? 0 : Int(trunc.max) - 1)
 
     obs_matrix, obs_dist = _truncation_obs(sorted_snaps, max_trunc)
 

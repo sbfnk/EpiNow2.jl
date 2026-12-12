@@ -82,7 +82,7 @@ end
         chained(y) = EpiNow2._uncertain_component_pmf(ud, y[2:3]) .* y[1] .+ y[4]
         @test chained(y) ≈ direct(y)
         @test ForwardDiff.jacobian(chained, y) ≈ ForwardDiff.jacobian(direct, y)
-        @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max) + 1, 2)
+        @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max), 2)
     end
 end
 
