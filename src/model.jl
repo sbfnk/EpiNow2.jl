@@ -585,7 +585,7 @@ Generative process:
     end
 
     # ── Map to expected reports ──────────────────────────────────────
-    # Convolve all infections (including seeding) then extract post-seeding
+    # Convolve all infections, including the seeding period, then drop the seeding period
     expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
 
     # ── Day-of-week effect ───────────────────────────────────────────
