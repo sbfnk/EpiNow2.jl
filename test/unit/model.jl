@@ -183,3 +183,10 @@ end
     @test design.gp * coefficients ≈ hold(basis * coefficients)
     @test isnothing(design.bp)
 end
+
+@testitem "the Poisson likelihood returns NaN rather than failing on a NaN mean" setup = [TestSetup] begin
+    for y in (0, 1, 7, 250), μ in (1.0e-6, 0.3, 12.0, 900.0)
+        @test EpiNow2._poisson_logpmf(y, μ) ≈ logpdf(Poisson(μ), y)
+    end
+    @test isnan(EpiNow2._poisson_logpmf(3, NaN))
+end

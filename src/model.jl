@@ -672,7 +672,7 @@ Generative process:
     else  # poisson
         for t in 1:n_times
             μ = max(obs_reports[t], 1.0e-6)
-            Turing.@addlogprob! obs_weight * logpdf(Poisson(μ), cases[t])
+            Turing.@addlogprob! obs_weight * _poisson_logpmf(cases[t], μ)
         end
     end
 
@@ -715,6 +715,10 @@ function _negbin2_logpmf(y::Int, μ, φ)
     return loggamma(y + φ) - loggamma(φ) - _log_factorial(y) +
         φ * log(φ / (μ + φ)) + y * log(μ / (μ + φ))
 end
+
+# Unlike `logpdf(Poisson(μ), y)`, a NaN mean gives a NaN log density, which
+# the sampler rejects, rather than an error.
+_poisson_logpmf(y::Int, μ) = y * log(μ) - μ - _log_factorial(y)
 
 const _LOG_FACTORIALS = [loggamma(k + 1.0) for k in 0:10_000]
 _log_factorial(y::Int) =
@@ -1140,7 +1144,7 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
                 μ = max(expected[j], 1.0e-6)
                 y = round(Int, obs[idx, i])
                 Turing.@addlogprob! family == negbin ?
-                    _negbin2_logpmf(y, μ, φ) : logpdf(Poisson(μ), y)
+                    _negbin2_logpmf(y, μ, φ) : _poisson_logpmf(y, μ)
             end
         end
     end
