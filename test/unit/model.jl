@@ -89,32 +89,39 @@ end
 @testitem "the fused likelihood has the gradient of its composition" setup = [TestSetup] begin
     using ForwardDiff, Random
     Random.seed!(2)
-    seeding, n, n_R, n_gt, n_delay = 14, 60, 74, 14, 29
+    seeding, n, n_R, n_gt, n_delay, n_gp, n_bp = 14, 60, 74, 14, 29, 8, 5
+    gp_design, bp_design = randn(n_R, n_gp), randn(n_R, n_bp)
     cases = rand(0:200, n)
     cases[5] = 0
     # Every input depends on the parameters, so each gets partials.
     function inputs(x)
         offset = 0
         take(k) = (offset += k; x[(offset - k + 1):offset])
-        R = exp.(take(n_R) ./ 5)
+        log_R = EpiNow2.LogLinearRt(
+            take(1)[1], (gp_design, take(n_gp)), (bp_design, take(n_bp) ./ 5), n_R
+        )
         initial = exp.(take(seeding))
         gt = abs.(take(n_gt))
         delay = abs.(take(n_delay))
         multiplier = exp.(take(n) ./ 3)
         φ = exp(take(1)[1])
-        return R, initial, gt ./ sum(gt), delay ./ sum(delay), multiplier, φ
+        return log_R, initial, gt ./ sum(gt), delay ./ sum(delay), multiplier, φ
     end
     composed(x) = invoke(
         EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, inputs(x)..., cases, n
     )
     fused(x) = EpiNow2._renewal_negbin_loglik(inputs(x)..., cases, n)
-    x = randn(n_R + seeding + n_gt + n_delay + n + 1)
+    x = 0.3 .* randn(1 + n_gp + n_bp + seeding + n_gt + n_delay + n + 1)
     @test fused(x) ≈ composed(x)
     @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
 
-    # Inputs without partials, as with a fixed delay or no truncation.
-    R, initial, gt, delay, multiplier, φ = inputs(x)
-    scaled(f) = y -> f(R .* y[1], initial, gt, delay, multiplier, φ, cases, n)
+    # Inputs without partials, as with a fixed delay or no truncation, and
+    # no breakpoints.
+    log_R, initial, gt, delay, multiplier, φ = inputs(x)
+    scaled(f) = y -> f(
+        EpiNow2.LogLinearRt(y[1], log_R.gp, nothing, n_R),
+        initial, gt, delay, multiplier, φ, cases, n
+    )
     @test ForwardDiff.gradient(scaled(EpiNow2._renewal_negbin_loglik), [1.1]) ≈
         ForwardDiff.gradient(
         scaled((a...) -> invoke(EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, a...)),
@@ -152,4 +159,27 @@ end
             dynamicppl.LogDensityProblems.logdensity(ldf, θ .- e)) / 2h
     end
     @test isapprox(gradient, finite; rtol = 1.0e-5)
+end
+
+@testitem "Rt design matrices reproduce the GP and breakpoint paths" setup = [TestSetup] begin
+    using Random, Statistics
+    Random.seed!(4)
+    total_times, n_observed, n_basis = 30, 24, 6
+    bps = vcat(fill(1, 7), fill(2, 7), fill(3, 7), fill(4, 9))
+    bp_n = maximum(bps) - 1
+    coefficients, effects = randn(n_basis), randn(bp_n)
+    hold(x) = x[min.(1:total_times, length(x))]
+    centre(x) = x .- mean(x[1:n_observed])
+    bp_path = vcat(0.0, cumsum(effects))[bps]
+    # A non-stationary GP of daily increments, ending before the forecast.
+    basis = randn(total_times - 4, n_basis)
+    design = EpiNow2._rt_design(basis, false, total_times, n_observed, bp_n, bps)
+    gp_path = hold(vcat(0.0, cumsum(basis * coefficients)))
+    @test design.gp * coefficients ≈ centre(gp_path)
+    @test design.bp * effects ≈ centre(bp_path)
+    # A stationary GP is neither summed nor centred.
+    basis = randn(total_times - 3, n_basis)
+    design = EpiNow2._rt_design(basis, true, total_times, n_observed, 0, bps)
+    @test design.gp * coefficients ≈ hold(basis * coefficients)
+    @test isnothing(design.bp)
 end
