@@ -260,15 +260,31 @@ Return a copy (already discretised).
 discretise(d::NonParametricDist; kwargs...) = NonParametricDist(copy(d.pmf))
 
 """
-    discretise(d::UncertainDistribution; kwargs...) -> NonParametricDist
+    discretise(d::UncertainDistribution; kwargs...)
 
-Discretise at the prior mean parameter values.
+Throw an `ArgumentError`, as R EpiNow2 does: a PMF needs fixed parameters.
+Pass the distribution to [`gt_opts`](@ref) or [`delay_opts`](@ref) as it is,
+and the model samples its parameters.
 """
-function discretise(d::UncertainDistribution; max::Union{Int, Nothing} = nothing, kwargs...)
-    mean_params = [mean(p) for p in d.param_priors]
-    max_val = isnothing(max) ? Int(d.max) : max
-    dist = d.constructor(mean_params...)
-    return discretise(dist; max = max_val, kwargs...)
+function discretise(d::UncertainDistribution; kwargs...)
+    throw(
+        ArgumentError(
+            "cannot discretise a distribution with uncertain parameters; " *
+                "pass it to `gt_opts()` or `delay_opts()` without discretising"
+        )
+    )
+end
+
+# PMF at the prior means of any uncertain parameters, for code that needs a
+# single PMF rather than sampling the parameters.
+_discretise_at_prior_means(d) = discretise(d)
+function _discretise_at_prior_means(d::UncertainDistribution)
+    dist = d.constructor((mean(p) for p in d.param_priors)...)
+    return discretise(dist; max = Int(d.max))
+end
+function _discretise_at_prior_means(d::CompositeDelay)
+    pmfs = [_discretise_at_prior_means(c).pmf for c in d.components]
+    return NonParametricDist(reduce(_convolve_pmfs, pmfs))
 end
 
 """
