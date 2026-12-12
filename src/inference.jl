@@ -85,13 +85,45 @@ end
 # Each chain draws its share of the total number of samples, as R does.
 _samples_per_chain(opts::InferenceOpts) = cld(opts.samples, opts.chains)
 
-# Start R_mean from a draw of the Rt prior, as R does, so chains begin at
-# plausible values of Rt; everything else starts from a prior draw.
+# Initial values as in R's `create_initial_conditions()`: R_mean from the
+# Rt prior, the GP and breakpoint terms close to zero, a flat day-of-week
+# effect, and delay parameters close to their prior means. The rest start
+# from a prior draw.
 function _initial_params(model)
     fallback = InitFromPrior()
     args = model.args
     (hasproperty(args, :use_rt) && args.use_rt) || return fallback
-    return InitFromParams((; R_mean = rand(args.rt_prior)), fallback)
+    init = (; R_mean = rand(args.rt_prior), log_initial_infections = randn())
+    if args.use_gp
+        n_gp = args.gp_kernel == periodic ? 2 * args.gp_n_basis : args.gp_n_basis
+        init = (; init..., gp_z = 0.1 .* randn(n_gp))
+    end
+    if args.bp_n > 0
+        init = (; init..., bp_sd = abs(0.1 * randn()), bp_effects = 0.1 .* randn(args.bp_n))
+    end
+    if args.use_week_effect
+        init = (; init..., week_effect = fill(1 / args.week_length, args.week_length))
+    end
+    near_means(ud) = _near_prior_mean.(ud.param_priors)
+    if !isempty(args.gt_uncertain)
+        init = (; init..., gt_params = near_means.(args.gt_uncertain))
+    end
+    if !isempty(args.delay_uncertain)
+        init = (; init..., delay_params = near_means.(args.delay_uncertain))
+    end
+    if !isnothing(args.trunc_uncertain)
+        init = (; init..., trunc_params = near_means(args.trunc_uncertain))
+    end
+    return InitFromParams(init, fallback)
+end
+
+# A draw within the bounds of `prior` from a normal distribution with the
+# mean and a tenth of the standard deviation of the prior before truncation.
+function _near_prior_mean(prior)
+    base = prior isa Distributions.Truncated ? prior.untruncated : prior
+    return rand(
+        truncated(Normal(mean(base), std(base) / 10), minimum(prior), maximum(prior))
+    )
 end
 
 # ── Sampler construction ─────────────────────────────────────────────────
