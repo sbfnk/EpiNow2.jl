@@ -1,0 +1,9 @@
+# Template sync warnings this package has decided not to act on.
+
+[[ignore]]
+match = "docs/Project.toml is missing ADFixtures"
+reason = "The AD comparison page is switched off with FORCE_STUB_TUTORIALS in docs/docs_config.jl, because DifferentiationInterfaceTest cannot be installed alongside the docs environment; adding these packages would break the docs build."
+
+[[ignore]]
+match = "has no [deps] entry for Enzyme"
+reason = "Enzyme is not a supported backend here: test/ad/setup.jl drops it with an EPIAWARE_MANAGED_OVERRIDE, because it fails to precompile under Turing, and its test items are marked as skipped."
