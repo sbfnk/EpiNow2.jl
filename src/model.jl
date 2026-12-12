@@ -409,6 +409,7 @@ Generative process:
         )
     end
 
+    fuse = false
     if use_rt
         # ── Rt ───────────────────────────────────────────────────────
         # The sampled intercept is the mean of log Rt over the observed
@@ -486,6 +487,12 @@ Generative process:
             pop ~ pop_prior
         end
 
+        # Under ForwardDiff the likelihood is computed in one step from Rt
+        # (`_renewal_negbin_loglik`), and the steps below only fill the
+        # returned quantities, on plain numbers.
+        fuse = eltype(R) <: ForwardDiff.Dual && pop == 0 &&
+            obs_family == negbin && !any(accumulate)
+
         if pop > 0
             # SIR-like depletion: infections = S * (1 - exp(-R * infectiousness / S))
             gt_len = length(gt_pmf)
@@ -519,7 +526,8 @@ Generative process:
             end
         else
             all_infections = renewal_infections(
-                R, initial_infections, gt_pmf, total_times
+                _primal(fuse, R), _primal(fuse, initial_infections),
+                _primal(fuse, gt_pmf), total_times
             )
             R_adjusted = R
         end
@@ -583,7 +591,7 @@ Generative process:
     # ── Map to expected reports ──────────────────────────────────────
     if use_rt
         # Convolve all infections (including seeding) then extract post-seeding
-        all_reports = convolve(all_infections, delay_pmf)
+        all_reports = convolve(all_infections, _primal(fuse, delay_pmf))
         expected_reports = all_reports[(seeding_time + 1):end]
     else
         # Back-calculation: infections are already at the report-ready scale
@@ -596,7 +604,8 @@ Generative process:
         week_effect ~ Dirichlet(fill(1.0, week_length))
         scaled_effect = week_effect .* week_length
         expected_reports = apply_day_of_week(
-            expected_reports, scaled_effect, start_day, total_times
+            expected_reports, _primal(fuse, scaled_effect), start_day,
+            total_times
         )
     end
 
@@ -605,7 +614,7 @@ Generative process:
         if !use_rt
             frac_observed ~ obs_scale_prior
         end
-        expected_reports = expected_reports .* frac_observed
+        expected_reports = expected_reports .* _primal(fuse, frac_observed)
     end
 
     # ── Truncation adjustment ─────────────────────────────────────
@@ -625,15 +634,9 @@ Generative process:
     # stay untruncated, and only observed days are truncated.
     obs_reports = expected_reports
     if !isnothing(trunc_rev_cmf)
-        trunc_max = length(trunc_rev_cmf)
         obs_reports = [
-            let days_from_end = n_times - t
-                if 0 <= days_from_end < trunc_max
-                    expected_reports[t] * trunc_rev_cmf[trunc_max - days_from_end]
-                else
-                    expected_reports[t]
-                end
-            end
+            expected_reports[t] *
+                _trunc_factor(_primal(fuse, trunc_rev_cmf), n_times, t)
                 for t in 1:length(expected_reports)
         ]
     end
@@ -658,8 +661,20 @@ Generative process:
             obs_dispersion_prior; lower = 0.0
         )
         φ = 1.0 / reporting_overdispersion^2
-        Turing.@addlogprob! obs_weight *
-            _negbin2_loglik(cases, obs_reports, φ, n_times)
+        if fuse
+            multiplier = _obs_multiplier(
+                use_week_effect ? scaled_effect : nothing, start_day,
+                use_obs_scale ? frac_observed : nothing, trunc_rev_cmf,
+                n_times
+            )
+            Turing.@addlogprob! obs_weight * _renewal_negbin_loglik(
+                R, initial_infections, gt_pmf, delay_pmf, multiplier, φ,
+                cases, n_times
+            )
+        else
+            Turing.@addlogprob! obs_weight *
+                _negbin2_loglik(cases, obs_reports, φ, n_times)
+        end
     else  # poisson
         for t in 1:n_times
             μ = max(obs_reports[t], 1.0e-6)
@@ -719,6 +734,143 @@ function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ
         total += _negbin2_logpmf(cases[t], max(reports[t], 1.0e-6), φ)
     end
     return total
+end
+
+# ── Renewal to likelihood in one step ───────────────────────────────────
+
+_primal(fuse, x) = fuse ? ForwardDiff.value.(x) : x
+
+# Scaling of the expected reports on each of the `n` observed days by the
+# day-of-week effect, the fraction observed and truncation, each of which
+# may be `nothing`.
+function _obs_multiplier(week_effect, start_day, frac_observed, trunc_rev_cmf, n)
+    return [
+        _week_factor(week_effect, start_day, t) * something(frac_observed, 1.0) *
+            _trunc_factor(trunc_rev_cmf, n, t)
+            for t in 1:n
+    ]
+end
+
+_week_factor(::Nothing, start_day, t) = 1.0
+_week_factor(effect, start_day, t) = effect[mod1(start_day + t - 1, 7)]
+
+# Truncation scaling of day `t` of `n` observed days.
+_trunc_factor(::Nothing, n, t) = 1.0
+function _trunc_factor(rev_cmf, n, t)
+    days_from_end = n - t
+    return 0 <= days_from_end < length(rev_cmf) ?
+        rev_cmf[length(rev_cmf) - days_from_end] : one(eltype(rev_cmf))
+end
+
+"""
+    _renewal_negbin_loglik(R, initial_infections, gt_pmf, delay_pmf,
+                           multiplier, φ, cases, n)
+
+Negative binomial log likelihood of the first `n` cases, with means from
+the renewal equation, the delay convolution and a per-day `multiplier`
+(day of week, fraction observed, truncation): the same as composing
+`renewal_infections`, `convolve` and `_negbin2_loglik`.
+"""
+function _renewal_negbin_loglik(R, initial_infections, gt_pmf, delay_pmf,
+        multiplier, φ, cases, n)
+    seeding_time = length(initial_infections)
+    infections = renewal_infections(R, initial_infections, gt_pmf, n)
+    reports = convolve(infections, delay_pmf)[(seeding_time + 1):end]
+    return _negbin2_loglik(cases, reports .* multiplier[1:n], φ, n)
+end
+
+# With ForwardDiff, every intermediate vector would hold one partial per
+# model parameter. Computing the likelihood on plain numbers and its
+# gradient by a hand-written reverse pass leaves a single dot product per
+# input for the partials.
+function _renewal_negbin_loglik(R::AbstractVector{<:ForwardDiff.Dual{T}},
+        initial_infections, gt_pmf, delay_pmf, multiplier, φ, cases, n) where {T}
+    v = ForwardDiff.value
+    Rv, initv = v.(R), v.(initial_infections)
+    g, d, m, φv = v.(gt_pmf), v.(delay_pmf), v.(multiplier), v(φ)
+    s = length(initv)
+    G, K = length(g), length(d)
+    N = s + n
+
+    # Forward pass: renewal, convolution, likelihood.
+    I = Vector{Float64}(undef, N)
+    I[1:s] .= initv
+    infectiousness = Vector{Float64}(undef, n)
+    for t in 1:n
+        u = s + t
+        acc = 0.0
+        for j in 1:min(u - 1, G)
+            acc = muladd(I[u - j], g[j], acc)
+        end
+        infectiousness[t] = acc
+        I[u] = Rv[t] * acc
+    end
+    base = Vector{Float64}(undef, n)
+    for t in 1:n
+        u = s + t
+        acc = 0.0
+        for j in 1:min(u, K)
+            acc = muladd(I[u - j + 1], d[j], acc)
+        end
+        base[t] = acc
+    end
+    ll = 0.0
+    dφ = 0.0
+    dbase = Vector{Float64}(undef, n)
+    dm = Vector{Float64}(undef, n)
+    dg_φ = digamma(φv)
+    for t in 1:n
+        y = cases[t]
+        μ_raw = base[t] * m[t]
+        μ = max(μ_raw, 1.0e-6)
+        ll += _negbin2_logpmf(y, μ, φv)
+        dμ = μ_raw > 1.0e-6 ? y / μ - (y + φv) / (μ + φv) : 0.0
+        dφ += digamma(y + φv) - dg_φ + log(φv / (μ + φv)) + 1 -
+            (φv + y) / (μ + φv)
+        dbase[t] = dμ * m[t]
+        dm[t] = dμ * base[t]
+    end
+
+    # Reverse pass through the convolution and the renewal equation.
+    dI = zeros(N)
+    dd = zeros(K)
+    for t in 1:n
+        u = s + t
+        for j in 1:min(u, K)
+            dI[u - j + 1] = muladd(dbase[t], d[j], dI[u - j + 1])
+            dd[j] = muladd(dbase[t], I[u - j + 1], dd[j])
+        end
+    end
+    dR = zeros(length(Rv))
+    dg = zeros(G)
+    for t in n:-1:1
+        u = s + t
+        dR[t] = dI[u] * infectiousness[t]
+        da = dI[u] * Rv[t]
+        for j in 1:min(u - 1, G)
+            dI[u - j] = muladd(da, g[j], dI[u - j])
+            dg[j] = muladd(da, I[u - j], dg[j])
+        end
+    end
+
+    partials = zero(ForwardDiff.partials(first(R)))
+    partials = _add_partials(partials, dR, R)
+    partials = _add_partials(partials, view(dI, 1:s), initial_infections)
+    partials = _add_partials(partials, dg, gt_pmf)
+    partials = _add_partials(partials, dd, delay_pmf)
+    partials = _add_partials(partials, dm, view(multiplier, 1:n))
+    partials = _add_partials(partials, dφ, φ)
+    return ForwardDiff.Dual{T}(ll, partials)
+end
+
+_add_partials(p, grad, x) = p
+_add_partials(p, grad::Real, x::ForwardDiff.Dual) =
+    p + grad * ForwardDiff.partials(x)
+function _add_partials(p, grad, x::AbstractVector{<:ForwardDiff.Dual})
+    for i in eachindex(grad)
+        p += grad[i] * ForwardDiff.partials(x[i])
+    end
+    return p
 end
 
 # ── Secondary observation recursion ──────────────────────────────────────

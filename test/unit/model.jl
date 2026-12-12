@@ -85,3 +85,71 @@ end
         @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max) + 1, 2)
     end
 end
+
+@testitem "the fused likelihood has the gradient of its composition" setup = [TestSetup] begin
+    using ForwardDiff, Random
+    Random.seed!(2)
+    seeding, n, n_R, n_gt, n_delay = 14, 60, 74, 14, 29
+    cases = rand(0:200, n)
+    cases[5] = 0
+    # Every input depends on the parameters, so each gets partials.
+    function inputs(x)
+        offset = 0
+        take(k) = (offset += k; x[(offset - k + 1):offset])
+        R = exp.(take(n_R) ./ 5)
+        initial = exp.(take(seeding))
+        gt = abs.(take(n_gt))
+        delay = abs.(take(n_delay))
+        multiplier = exp.(take(n) ./ 3)
+        φ = exp(take(1)[1])
+        return R, initial, gt ./ sum(gt), delay ./ sum(delay), multiplier, φ
+    end
+    composed(x) = invoke(
+        EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, inputs(x)..., cases, n
+    )
+    fused(x) = EpiNow2._renewal_negbin_loglik(inputs(x)..., cases, n)
+    x = randn(n_R + seeding + n_gt + n_delay + n + 1)
+    @test fused(x) ≈ composed(x)
+    @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
+
+    # Inputs without partials, as with a fixed delay or no truncation.
+    R, initial, gt, delay, multiplier, φ = inputs(x)
+    scaled(f) = y -> f(R .* y[1], initial, gt, delay, multiplier, φ, cases, n)
+    @test ForwardDiff.gradient(scaled(EpiNow2._renewal_negbin_loglik), [1.1]) ≈
+        ForwardDiff.gradient(
+        scaled((a...) -> invoke(EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, a...)),
+        [1.1]
+    )
+end
+
+@testitem "model gradients match finite differences with every observation step" setup = [TestSetup] begin
+    using ForwardDiff, Random
+    dynamicppl = EpiNow2.Turing.DynamicPPL
+    lognormal = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(0.5, 0.2), truncated(Normal(0.3, 0.1); lower = 0.01)], 10.0
+    )
+    model = EpiNow2.assemble_model(
+        EpiNow2.EpiData(_test_data());
+        generation_time = gt_opts(Gamma(2.0, 2.0)),
+        delays = delay_opts(lognormal), truncation = trunc_opts(lognormal),
+        rt = rt_opts(), backcalc = EpiNow2.backcalc_opts(), gp = gp_opts(),
+        obs = obs_opts(scale = truncated(Normal(0.5, 0.1); lower = 0, upper = 1)),
+        forecast = forecast_opts(horizon = 7)
+    ).model
+    ldf = dynamicppl.LogDensityFunction(
+        model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll();
+        adtype = AutoForwardDiff()
+    )
+    n = dynamicppl.LogDensityProblems.dimension(ldf)
+    Random.seed!(1)
+    θ = 0.3 .* randn(n)
+    _, gradient = dynamicppl.LogDensityProblems.logdensity_and_gradient(ldf, θ)
+    h = 1.0e-6
+    finite = map(1:n) do i
+        e = h .* (1:n .== i)
+        (dynamicppl.LogDensityProblems.logdensity(ldf, θ .+ e) -
+            dynamicppl.LogDensityProblems.logdensity(ldf, θ .- e)) / 2h
+    end
+    @test isapprox(gradient, finite; rtol = 1.0e-5)
+end
