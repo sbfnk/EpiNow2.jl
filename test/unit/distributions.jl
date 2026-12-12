@@ -215,6 +215,8 @@ end
     )
     @test ud isa UncertainDistribution
     @test length(ud.param_priors) == 2
+    # delays up to 30 are fitted, so the PMF covers 0 to 30
+    @test ud.max == 31.0
 end
 
 @testitem "options display composite delays" setup = [TestSetup] begin

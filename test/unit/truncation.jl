@@ -60,6 +60,8 @@ end
         verbose = false
     )
     @test result.dist isa Gamma
+    # `max = 10` covers delays 0 to 9, so truncation reaches back 9 days
+    @test result.fit.metadata.max_trunc == 9
     @test isnothing(EpiNow2._chain_vector(result.fit, :reporting_overdispersion))
 end
 
