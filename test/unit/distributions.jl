@@ -217,6 +217,9 @@ end
     @test length(ud.param_priors) == 2
     # delays up to 30 are fitted, so the PMF covers 0 to 30
     @test ud.max == 31.0
+    # displays show the largest delay, as for NonParametricDist
+    @test occursin("max=30", sprint(show, ud))
+    @test occursin("max: 30", sprint(show, MIME"text/plain"(), ud))
 end
 
 @testitem "options display composite delays" setup = [TestSetup] begin

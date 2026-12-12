@@ -129,7 +129,7 @@ function _show_tree(io::IO, d::UncertainDistribution; indent = 0)
     mean_params = [mean(p) for p in d.param_priors]
     example = d.constructor(mean_params...)
 
-    println(io, "$(prefix)- $(_dist_family(example)) distribution (max: $(Int(d.max))):")
+    println(io, "$(prefix)- $(_dist_family(example)) distribution (max: $(Int(d.max) - 1)):")
     for (name, prior) in zip(_param_names(example), d.param_priors)
         println(io, "$(prefix)  $(name):")
         prior_inner = prior isa Truncated ? prior.untruncated : prior
@@ -160,7 +160,7 @@ end
 function Base.show(io::IO, d::UncertainDistribution)
     mean_params = [mean(p) for p in d.param_priors]
     example = d.constructor(mean_params...)
-    return print(io, "Uncertain $(_dist_family(example))(max=$(Int(d.max)))")
+    return print(io, "Uncertain $(_dist_family(example))(max=$(Int(d.max) - 1))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", d::UncertainDistribution)
