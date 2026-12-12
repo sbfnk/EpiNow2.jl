@@ -392,8 +392,8 @@ Generative process:
                     _prior_logpdf(ud, gt_params[ci])
             end
         end
-        gt_pmf = _drop_zero_delay(
-            _uncertain_pmf(gt_uncertain, gt_params, gt_fixed_pmf)
+        gt_pmf = _uncertain_pmf(
+            gt_uncertain, gt_params, gt_fixed_pmf, _drop_zero_delay
         )
     end
 
@@ -619,10 +619,10 @@ Generative process:
             Turing.@addlogprob! (trunc_prior_weight - 1) *
                 _prior_logpdf(trunc_uncertain, trunc_params)
         end
-        trunc_pmf = _uncertain_pmf(
-            [trunc_uncertain], [trunc_params], trunc_fixed_pmf
+        trunc_rev_cmf = _uncertain_pmf(
+            [trunc_uncertain], [trunc_params], trunc_fixed_pmf,
+            reverse ∘ cumsum
         )
-        trunc_rev_cmf = reverse(cumsum(trunc_pmf))
     end
 
     # As in R, truncation only enters the likelihood: the reports returned
@@ -1514,27 +1514,34 @@ end
 _fixed_pmf(d) = discretise(d).pmf
 
 # PMF (from delay 0) of uncertain components at parameters `θs`,
-# convolved with the PMF of the fixed components.
-function _uncertain_pmf(uncertain, θs, fixed_pmf)
+# convolved with the PMF of the fixed components and passed through `post`.
+function _uncertain_pmf(uncertain, θs, fixed_pmf, post = identity)
+    θ = isempty(θs) ? Float64[] : reduce(vcat, θs)
+    pmf_at(x) = post(_composite_pmf(uncertain, _split_like(x, θs), fixed_pmf))
+    θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
+    return _pmf_chain_rule(pmf_at, θ)
+end
+
+function _composite_pmf(uncertain, θs, fixed_pmf)
     pmf = fixed_pmf
     for (ud, θ) in zip(uncertain, θs)
-        pmf = _convolve_pmfs(pmf, _uncertain_component_pmf(ud, θ))
+        pmf = _convolve_pmfs(pmf, discretise_ad(ud.constructor(θ...), Int(ud.max)))
     end
     return pmf
 end
 
-_uncertain_component_pmf(ud, θ) =
-    discretise_ad(ud.constructor(θ...), Int(ud.max))
+# `x` cut into pieces as long as those of `θs`.
+function _split_like(x, θs)
+    ends = cumsum(length.(θs))
+    return [x[(e - length(θ) + 1):e] for (θ, e) in zip(θs, ends)]
+end
 
-# Evaluates the PMF once with one dual per own parameter, then applies the
-# chain rule to the partials of the model parameters.
-function _uncertain_component_pmf(
-        ud, θ::AbstractVector{<:ForwardDiff.Dual{T}}
-    ) where {T}
-    x = ForwardDiff.value.(θ)
-    pmf_at(p) = discretise_ad(ud.constructor(p...), Int(ud.max))
-    pmf = _pmf_with_partials(pmf_at, x, Val(length(x)))
-    N = length(x)
+# Evaluates `f` with one dual per delay parameter, so that discretisation
+# and convolution have a few partials rather than one per model parameter,
+# then applies the chain rule to the partials of the model parameters.
+function _pmf_chain_rule(f, θ::AbstractVector{<:ForwardDiff.Dual{T}}) where {T}
+    N = length(θ)
+    pmf = _pmf_with_partials(f, ForwardDiff.value.(θ), Val(N))
     partials = ForwardDiff.partials.(θ)
     return [
         ForwardDiff.Dual{T}(

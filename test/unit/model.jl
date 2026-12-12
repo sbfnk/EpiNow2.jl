@@ -79,7 +79,7 @@ end
     for (ud, pars) in ((gamma, [1.4, 0.38]), (lognormal, [1.6, 0.5]))
         y = [0.3, pars..., 2.0]
         direct(y) = EpiNow2.discretise_ad(ud.constructor(y[2:3]...), Int(ud.max)) .* y[1] .+ y[4]
-        chained(y) = EpiNow2._uncertain_component_pmf(ud, y[2:3]) .* y[1] .+ y[4]
+        chained(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], [1.0]) .* y[1] .+ y[4]
         @test chained(y) ≈ direct(y)
         @test ForwardDiff.jacobian(chained, y) ≈ ForwardDiff.jacobian(direct, y)
         @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max) + 1, 2)
