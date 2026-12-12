@@ -354,6 +354,70 @@ function discretise_ad(d::Distribution, max_val::Int)
     return pmf ./ sum(pmf)
 end
 
+# A gamma delay with a Uniform(0, 1) primary event has the primary-censored
+# CDF G(x) - G(x - 1), where G(t) = t P(k, t/θ) - kθ P(k + 1, t/θ) and P is
+# the regularised lower incomplete gamma function. P(k + 1, z) follows from
+# P(k, z) by recurrence, so each integer boundary needs one P evaluation.
+# The generic series and continued fraction let ForwardDiff differentiate
+# through the shape, which CensoredDistributions does with a confluent
+# hypergeometric function at several times the cost.
+function discretise_ad(d::Gamma, max_val::Int)
+    k, θ = Distributions.params(d)
+    log_gamma_k1 = loggamma(k + 1)
+    G = map(0:(max_val + 1)) do t
+        t == 0 && return zero(k * θ)
+        z = t / θ
+        p_k = _gamma_p(k, z)
+        p_k1 = p_k - exp(k * log(z) - z - log_gamma_k1)
+        t * p_k - k * θ * p_k1
+    end
+    # PMF over 0:max_val from second differences of G, with G(-1) = 0.
+    pmf = map(0:max_val) do j
+        before = j == 0 ? zero(eltype(G)) : G[j]
+        p = G[j + 2] - 2 * G[j + 1] + before
+        p > 0 ? p : zero(p)
+    end
+    return pmf ./ sum(pmf)
+end
+
+# Regularised lower incomplete gamma function P(a, z), by series below
+# z = a + 1 and by Lentz's continued fraction for 1 - P above, written for
+# any real type so that ForwardDiff can differentiate it in `a` and `z`.
+function _gamma_p(a, z)
+    z <= 0 && return zero(a * z)
+    log_prefactor = a * log(z) - z - loggamma(a)
+    if z < a + 1
+        term = inv(a)
+        total = term
+        ap = a
+        for _ in 1:1000
+            ap += 1
+            term *= z / ap
+            total += term
+            abs(term) < abs(total) * 1.0e-16 && break
+        end
+        return total * exp(log_prefactor)
+    end
+    tiny = 1.0e-300
+    b = z + 1 - a
+    c = one(b) / tiny
+    dd = inv(b)
+    h = dd
+    for i in 1:1000
+        an = -i * (i - a)
+        b += 2
+        dd = an * dd + b
+        abs(dd) < tiny && (dd = oftype(dd, tiny))
+        c = b + an / c
+        abs(c) < tiny && (c = oftype(c, tiny))
+        dd = inv(dd)
+        delta = dd * c
+        h *= delta
+        abs(delta - 1) < 1.0e-16 && break
+    end
+    return 1 - exp(log_prefactor) * h
+end
+
 # ── Internal helpers ─────────────────────────────────────────────────────
 
 function _moments_to_lognormal(mean, sd)
