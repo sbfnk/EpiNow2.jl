@@ -238,7 +238,7 @@ function discretise(
     max_val = if !isnothing(max)
         max
     else
-        # `max_val` counts delays, so keep the quantile delay itself
+        # `max_val` counts delays, including the one at the quantile
         Int(ceil(quantile(d, 1.0 - cdf_cutoff))) + 1
     end
 
