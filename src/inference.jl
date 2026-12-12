@@ -107,10 +107,10 @@ end
 
 # ForwardDiff's default splits the parameters into chunks of at most 12 and
 # runs the model once per chunk. Fewer, wider chunks make the gradient
-# several times faster for these models. Chunks wider than 32 take minutes
-# longer to compile, so larger models are split into equal chunks no wider
-# than that.
-const _MAX_CHUNKSIZE = 32
+# several times faster for these models. Beyond about 64 partials a wider
+# chunk costs as much per parameter as another pass, so larger models are
+# split into equal chunks no wider than that.
+const _MAX_CHUNKSIZE = 64
 
 _resolve_adtype(adtype, model) = adtype
 function _resolve_adtype(adtype::ADTypes.AutoForwardDiff{nothing}, model)
