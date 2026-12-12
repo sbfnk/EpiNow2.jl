@@ -585,13 +585,8 @@ Generative process:
     end
 
     # ── Map to expected reports ──────────────────────────────────────
-    if use_rt
-        # Convolve all infections (including seeding) then extract post-seeding
-        all_reports = convolve(all_infections, delay_pmf)
-        expected_reports = all_reports[(seeding_time + 1):end]
-    else
-        expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
-    end
+    # Convolve all infections (including seeding) then extract post-seeding
+    expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
 
     # ── Day-of-week effect ───────────────────────────────────────────
     if use_week_effect
