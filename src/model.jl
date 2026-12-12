@@ -384,7 +384,7 @@ Generative process:
     if !isempty(gt_uncertain)
         gt_params = Vector{Any}(undef, length(gt_uncertain))
         for (ci, ud) in enumerate(gt_uncertain)
-            gt_params[ci] ~ arraydist(ud.param_priors)
+            gt_params[ci] ~ _param_prior(ud)
             if gt_prior_weight != 1
                 Turing.@addlogprob! (gt_prior_weight - 1) *
                     _prior_logpdf(ud, gt_params[ci])
@@ -398,7 +398,7 @@ Generative process:
     if !isempty(delay_uncertain)
         delay_params = Vector{Any}(undef, length(delay_uncertain))
         for (ci, ud) in enumerate(delay_uncertain)
-            delay_params[ci] ~ arraydist(ud.param_priors)
+            delay_params[ci] ~ _param_prior(ud)
             if delay_prior_weight != 1
                 Turing.@addlogprob! (delay_prior_weight - 1) *
                     _prior_logpdf(ud, delay_params[ci])
@@ -610,7 +610,7 @@ Generative process:
 
     # ── Truncation adjustment ─────────────────────────────────────
     if !isnothing(trunc_uncertain)
-        trunc_params ~ arraydist(trunc_uncertain.param_priors)
+        trunc_params ~ _param_prior(trunc_uncertain)
         if trunc_prior_weight != 1
             Turing.@addlogprob! (trunc_prior_weight - 1) *
                 _prior_logpdf(trunc_uncertain, trunc_params)
@@ -886,7 +886,7 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
     trunc_pmf = if isnothing(trunc)
         trunc_fixed_pmf
     else
-        trunc_params ~ arraydist(trunc.param_priors)
+        trunc_params ~ _param_prior(trunc)
         if prior_weight != 1
             Turing.@addlogprob! (prior_weight - 1) *
                 _prior_logpdf(trunc, trunc_params)
@@ -1283,6 +1283,13 @@ function R_to_growth(R, gt_pmf; newton_steps::Int = 2)
     end
     return r
 end
+
+# Joint prior of an uncertain distribution's parameters. A tuple of priors
+# keeps their types concrete, so Bijectors builds the transform with a
+# specialised method; a vector of mixed prior types costs about a fifth of
+# the log density.
+_param_prior(ud::UncertainDistribution) =
+    Distributions.ProductDistribution(Tuple(ud.param_priors))
 
 # Log density of an uncertain distribution's parameter priors.
 _prior_logpdf(ud::UncertainDistribution, θ) =
