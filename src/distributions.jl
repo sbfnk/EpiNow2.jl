@@ -238,7 +238,8 @@ function discretise(
     max_val = if !isnothing(max)
         max
     else
-        Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
+        # `max_val` counts delays, so keep the quantile delay itself
+        Int(ceil(quantile(d, 1.0 - cdf_cutoff))) + 1
     end
 
     cd = double_interval_censored(d; interval = 1, upper = max_val)
