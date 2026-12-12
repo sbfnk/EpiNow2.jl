@@ -448,12 +448,12 @@ Generative process:
         log_R_linear = LogLinearRt(log(R_mean), gp_term, bp_term, total_times)
 
         # Under ForwardDiff the likelihood is computed in one step from the
-        # linear predictor of log Rt (`_renewal_negbin_loglik`), and the
-        # steps from Rt to the reports only fill the returned quantities,
-        # on plain numbers.
+        # linear predictor of log Rt (`_renewal_negbin_loglik`). The steps
+        # from Rt to the reports then only fill the returned quantities,
+        # which a gradient does not use, so they are skipped.
         fuse = R_mean isa ForwardDiff.Dual && pop == 0 &&
             isnothing(pop_prior) && obs_family == negbin && !any(accumulate)
-        log_R = _log_rt(fuse ? _primal(log_R_linear) : log_R_linear)
+        log_R = fuse ? nothing : _log_rt(log_R_linear)
         log_R1 = _log_rt_at(log_R_linear, 1)
 
         # Prior on R[1]. The sampler moves on R_mean, whose positivity
@@ -476,7 +476,7 @@ Generative process:
                 for s in 1:seeding_time
         ]
 
-        R = exp.(log_R)
+        R = fuse ? nothing : exp.(log_R)
 
         # ── Generate infections (renewal equation) ───────────────────
         # Sample population if uncertain
@@ -516,15 +516,14 @@ Generative process:
                 cum_inf += all_infections[t]
             end
         else
-            all_infections = renewal_infections(
-                R, _primal(fuse, initial_infections), _primal(fuse, gt_pmf),
-                total_times
+            all_infections = fuse ? nothing : renewal_infections(
+                R, initial_infections, gt_pmf, total_times
             )
             R_adjusted = R
         end
 
         # Extract post-seeding infections
-        infections = all_infections[(seeding_time + 1):end]
+        infections = fuse ? nothing : all_infections[(seeding_time + 1):end]
     else
         # ── Back-calculation (deconvolution without Rt) ──────────────
         # GP noise applied to shifted cases to recover infections
@@ -580,9 +579,11 @@ Generative process:
     end
 
     # ── Map to expected reports ──────────────────────────────────────
-    if use_rt
+    if fuse
+        expected_reports = nothing
+    elseif use_rt
         # Convolve all infections (including seeding) then extract post-seeding
-        all_reports = convolve(all_infections, _primal(fuse, delay_pmf))
+        all_reports = convolve(all_infections, delay_pmf)
         expected_reports = all_reports[(seeding_time + 1):end]
     else
         # Back-calculation: infections are already at the report-ready scale
@@ -594,10 +595,11 @@ Generative process:
     if use_week_effect
         week_effect ~ Dirichlet(fill(1.0, week_length))
         scaled_effect = week_effect .* week_length
-        expected_reports = apply_day_of_week(
-            expected_reports, _primal(fuse, scaled_effect), start_day,
-            total_times
-        )
+        if !fuse
+            expected_reports = apply_day_of_week(
+                expected_reports, scaled_effect, start_day, total_times
+            )
+        end
     end
 
     # ── Observation scale (fraction reported) ────────────────────────
@@ -605,7 +607,9 @@ Generative process:
         if !use_rt
             frac_observed ~ obs_scale_prior
         end
-        expected_reports = expected_reports .* _primal(fuse, frac_observed)
+        if !fuse
+            expected_reports = expected_reports .* frac_observed
+        end
     end
 
     # ── Truncation adjustment ─────────────────────────────────────
@@ -624,10 +628,9 @@ Generative process:
     # As in R, truncation only enters the likelihood: the reports returned
     # stay untruncated, and only observed days are truncated.
     obs_reports = expected_reports
-    if !isnothing(trunc_rev_cmf)
+    if !isnothing(trunc_rev_cmf) && !fuse
         obs_reports = [
-            expected_reports[t] *
-                _trunc_factor(_primal(fuse, trunc_rev_cmf), n_times, t)
+            expected_reports[t] * _trunc_factor(trunc_rev_cmf, n_times, t)
                 for t in 1:length(expected_reports)
         ]
     end
@@ -728,8 +731,6 @@ function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ
 end
 
 # ── Renewal to likelihood in one step ───────────────────────────────────
-
-_primal(fuse::Bool, x) = fuse ? ForwardDiff.value.(x) : x
 
 # Scaling of the expected reports on each of the `n` observed days by the
 # day-of-week effect, the fraction observed and truncation, each of which
