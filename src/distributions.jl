@@ -354,31 +354,46 @@ function discretise_ad(d::Distribution, max_val::Int)
     return pmf ./ sum(pmf)
 end
 
-# A gamma delay with a Uniform(0, 1) primary event has the primary-censored
-# CDF G(x) - G(x - 1), where G(t) = t P(k, t/θ) - kθ P(k + 1, t/θ) and P is
-# the regularised lower incomplete gamma function. P(k + 1, z) follows from
-# P(k, z) by recurrence, so each integer boundary needs one P evaluation.
-# The generic series and continued fraction let ForwardDiff differentiate
-# through the shape, which CensoredDistributions does with a confluent
-# hypergeometric function at several times the cost.
+# With a Uniform(0, 1) primary event, the primary-censored CDF of a delay
+# with CDF F is H(x) - H(x - 1), where H(t) = ∫₀ᵗ F = t F(t) - E[D; D ≤ t].
+# The PMF over 0:max_val is then the second difference of H at the integers.
+# For gamma and lognormal delays H has a closed form that ForwardDiff can
+# differentiate through, at a fraction of the cost of the generic method.
+function _pmf_from_integrated_cdf(H, max_val::Int)
+    Hs = map(H, 0:(max_val + 1))
+    pmf = map(0:max_val) do j
+        before = j == 0 ? zero(eltype(Hs)) : Hs[j]
+        p = Hs[j + 2] - 2 * Hs[j + 1] + before
+        p > 0 ? p : zero(p)
+    end
+    return pmf ./ sum(pmf)
+end
+
+# P(k + 1, z) follows from P(k, z) by recurrence, so each integer boundary
+# needs one evaluation of the incomplete gamma function.
 function discretise_ad(d::Gamma, max_val::Int)
     k, θ = Distributions.params(d)
     log_gamma_k1 = loggamma(k + 1)
-    G = map(0:(max_val + 1)) do t
+    return _pmf_from_integrated_cdf(max_val) do t
         t == 0 && return zero(k * θ)
         z = t / θ
         p_k = _gamma_p(k, z)
         p_k1 = p_k - exp(k * log(z) - z - log_gamma_k1)
         t * p_k - k * θ * p_k1
     end
-    # PMF over 0:max_val from second differences of G, with G(-1) = 0.
-    pmf = map(0:max_val) do j
-        before = j == 0 ? zero(eltype(G)) : G[j]
-        p = G[j + 2] - 2 * G[j + 1] + before
-        p > 0 ? p : zero(p)
-    end
-    return pmf ./ sum(pmf)
 end
+
+function discretise_ad(d::LogNormal, max_val::Int)
+    μ, σ = Distributions.params(d)
+    mean_delay = exp(μ + σ^2 / 2)
+    return _pmf_from_integrated_cdf(max_val) do t
+        t == 0 && return zero(μ * σ)
+        z = (log(t) - μ) / σ
+        t * _normal_cdf(z) - mean_delay * _normal_cdf(z - σ)
+    end
+end
+
+_normal_cdf(z) = erfc(-z / sqrt(2)) / 2
 
 # Regularised lower incomplete gamma function P(a, z), by series below
 # z = a + 1 and by Lentz's continued fraction for 1 - P above, written for
