@@ -165,18 +165,39 @@ end
     @test all(==(4) ∘ length, result.fit.chain[:bp_effects])
 end
 
-@testitem "back-calculation throws until it matches R" setup = [TestSetup] begin
-    err = @test_throws ArgumentError estimate_infections(
+@testitem "back-calculation estimates infections and Rt" setup = [TestSetup] begin
+    result = estimate_infections(
         _test_data();
         generation_time = gt_opts(LogNormal(1.6, 0.5)),
-        delays = delay_opts(Dirac(0.0)),
+        delays = delay_opts(LogNormal(0.5, 0.5)),
         rt = rt_opts(use_rt = false),
+        backcalc = backcalc_opts(rt_window = 3),
         obs = obs_opts(week_effect = false),
-        forecast = forecast_opts(horizon = 0),
+        forecast = forecast_opts(horizon = 7),
         inference = _fast_inference(),
         verbose = false
     )
-    @test occursin("back-calculation", sprint(showerror, err.value))
+    @test result isa EpiNow2.EstimateInfectionsResult
+    @test nrow(result.rt) == 37
+    @test all(result.infections.median .> 0)
+end
+
+@testitem "back-calculation prior shifts cases earlier as R's create_shifted_cases" begin
+    # `create_shifted_cases()` on the first 30 days of R's `example_confirmed`
+    # with a shift of 2, a prior window of 14 and a horizon of 7 (seeding days
+    # and forecast days included).
+    confirm = [
+        14, 62, 53, 97, 93, 78, 250, 238, 240, 561, 347, 466, 587, 769, 778,
+        1247, 1492, 1797, 977, 2313, 2651, 2547, 3497, 2823, 4000, 3526, 4207,
+        5322, 5986, 6557,
+    ]
+    shifted = EpiNow2._shifted_cases(confirm, 2, 14, 7)
+    @test shifted == [
+        64, 81, 121, 146, 179, 221, 276, 330, 415, 518, 639, 702, 862, 1034,
+        1198, 1431, 1593, 1854, 2072, 2331, 2656, 3147, 3314, 3490, 3675, 3870,
+        4075, 4291, 4519, 4759, 5011, 5277, 5557, 5851, 6162, 6489, 6833, 7195,
+        7577,
+    ]
 end
 
 @testitem "log Rt is centred on R_mean over the observed window" setup = [TestSetup] begin

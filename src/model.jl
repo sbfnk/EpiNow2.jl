@@ -365,6 +365,7 @@ Generative process:
         # Back-calculation
         shifted_cases::Union{AbstractVector{Float64}, Nothing},
         backcalc_prior::BackcalcPrior,
+        backcalc_rt_half_window::Int,
         # Fixed components convolved with the sampled uncertain ones
         gt_fixed_pmf::AbstractVector{Float64},
         delay_fixed_pmf::AbstractVector{Float64},
@@ -541,39 +542,42 @@ Generative process:
             )
             noise = hsgp_basis_matrix * (spd_weights .* gp_z)
         else
-            noise = zeros(total_times)
+            noise = zeros(seeding_time + total_times)
         end
 
         exp_noise = exp.(noise)
 
-        infections = if backcalc_prior == bc_infections
-            # Multiplicative correction: infections = shifted_cases * exp(noise)
-            [max(shifted_cases[t] * exp_noise[t], 1.0e-5) for t in 1:total_times]
+        all_infections = if backcalc_prior == bc_infections
+            1.0e-5 .+ shifted_cases .* exp_noise
         elseif backcalc_prior == bc_none
-            # Pure GP: infections = exp(noise)
-            [max(exp_noise[t], 1.0e-5) for t in 1:total_times]
+            1.0e-5 .+ exp_noise
         elseif backcalc_prior == bc_growth_rate
-            # Random walk: infections[t] = infections[t-1] * exp(noise[t])
-            inf_rw = Vector{eltype(exp_noise)}(undef, total_times)
-            inf_rw[1] = max(shifted_cases[1] * exp_noise[1], 1.0e-5)
-            for t in 2:total_times
-                inf_rw[t] = max(inf_rw[t - 1] * exp_noise[t], 1.0e-5)
+            inf_rw = Vector{eltype(exp_noise)}(undef, length(exp_noise))
+            inf_rw[1] = 1.0e-5 + shifted_cases[1] * exp_noise[1]
+            for t in 2:length(inf_rw)
+                inf_rw[t] = inf_rw[t - 1] * exp_noise[t]
             end
             inf_rw
         else
             error("Unknown backcalc prior: $backcalc_prior")
         end
+        infections = all_infections[(seeding_time + 1):end]
 
-        # Compute Rt post-hoc via Cori method: R[t] = infections[t] / infectiousness[t]
         gt_len = length(gt_pmf)
-        R = [
-            let infectiousness = sum(
-                    infections[max(t - s, 1)] * gt_pmf[s]
-                        for s in 1:min(t - 1, gt_len)
+        raw_R = [
+            all_infections[seeding_time + s] / (
+                1.0e-5 + sum(
+                    all_infections[seeding_time + s - j] * gt_pmf[j]
+                        for j in 1:min(seeding_time + s - 1, gt_len)
                 )
-                infectiousness > 1.0e-10 ? infections[t] / infectiousness : 1.0
-            end
-                for t in 1:total_times
+            )
+                for s in 1:total_times
+        ]
+        R = [
+            Statistics.mean(
+                raw_R[max(1, s - backcalc_rt_half_window):min(total_times, s + backcalc_rt_half_window)]
+            )
+                for s in 1:total_times
         ]
         log_R = log.(R)
         # No depletion adjustment in the back-calculation branch.
@@ -581,15 +585,8 @@ Generative process:
     end
 
     # ── Map to expected reports ──────────────────────────────────────
-    if use_rt
-        # Convolve all infections (including seeding) then extract post-seeding
-        all_reports = convolve(all_infections, delay_pmf)
-        expected_reports = all_reports[(seeding_time + 1):end]
-    else
-        # Back-calculation: infections are already at the report-ready scale
-        # (shifted_cases were the reports shifted back by delay)
-        expected_reports = convolve(infections, delay_pmf)
-    end
+    # Convolve all infections, including the seeding period, then drop the seeding period
+    expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
 
     # ── Day-of-week effect ───────────────────────────────────────────
     if use_week_effect
@@ -931,6 +928,44 @@ end
 # ── Model assembly (options → Turing model) ──────────────────────────────
 
 """
+    _shifted_cases(confirm, shift, window, horizon)
+
+Reported cases moved earlier by `shift` days, smoothed over `window` days and
+extended by a log-linear fit, following R's `create_shifted_cases()`. Returns values
+for the `shift` seeding days, the observations and `horizon` forecast days.
+"""
+function _shifted_cases(confirm, shift::Int, window::Int, horizon::Int)
+    x = vcat(
+        zeros(window + shift), Float64.(confirm), fill(NaN, horizon)
+    )
+    n = length(x)
+    moved = [i + shift <= n ? x[i + shift] : NaN for i in 1:n]
+    ahead = window ÷ 2
+    smoothed = map(1:n) do i
+        vals = filter(!isnan, moved[max(1, i + ahead - window + 1):min(n, i + ahead)])
+        isempty(vals) ? NaN : Statistics.mean(vals)
+    end
+    present = findall(!isnan, smoothed)
+    final = present[max(1, length(present) - window):end]
+    t = 1:length(final)
+    y = log.(smoothed[final] .+ 1)
+    slope = sum((t .- Statistics.mean(t)) .* (y .- Statistics.mean(y))) /
+        sum((t .- Statistics.mean(t)) .^ 2)
+    intercept = Statistics.mean(y) - slope * Statistics.mean(t)
+    for (k, i) in enumerate(first(final):n)
+        smoothed[i] = exp(intercept + slope * k) - 1
+    end
+    result = ceil.(smoothed)[(window + 1):end]
+    any(isnan, result) && throw(
+        ArgumentError(
+            "Some values are missing after prior smoothing; increase " *
+                "`prior_window` in `backcalc_opts()`"
+        )
+    )
+    return result
+end
+
+"""
     assemble_model(data, gt, delays, truncation, rt, backcalc, gp, obs,
                    forecast)
 
@@ -947,13 +982,6 @@ function assemble_model(
         gp::Union{GPOpts, Nothing},
         obs::ObsOpts,
         forecast::ForecastOpts
-    )
-    rt.use_rt || throw(
-        ArgumentError(
-            "back-calculation (`rt_opts(use_rt = false)`) is not available yet: " *
-                "its prior on infections and its Rt do not match R EpiNow2 " *
-                "(https://github.com/sbfnk/EpiNow2.jl/issues/35)"
-        )
     )
     n_times = length(data)
     n_forecast = forecast.horizon
@@ -999,9 +1027,11 @@ function assemble_model(
 
     # Seeding time as R's `get_seeding_time()`: the rounded sum of the delay
     # means, but at least the maximum generation time (the length of
-    # `gt_pmf`, which starts at a delay of 1) and at least 1.
+    # `gt_pmf`, which starts at a delay of 1) when Rt is estimated, and at
+    # least 1.
     seeding_time = max(
-        round(Int, _delay_mean(delays.dist)), length(gt_pmf), 1
+        round(Int, _delay_mean(delays.dist)),
+        rt.use_rt ? length(gt_pmf) : 1
     )
 
     # GP configuration
@@ -1010,7 +1040,7 @@ function assemble_model(
     use_gp = gp !== nothing
     gp = something(gp, gp_opts())
     stationary = rt.gp_on == gp_R0
-    future_fixed = rt.future in (latest, estimate)
+    future_fixed = rt.use_rt && rt.future in (latest, estimate)
     # Offset of the last estimated Rt from the end of the data, as `from` in
     # R's `create_future_rt()`: 0 for `latest`, minus the hold-back for
     # `estimate`.
@@ -1020,8 +1050,8 @@ function assemble_model(
     noise_terms = if !use_gp
         0
     elseif !rt.use_rt
-        # Back-calculation: GP covers full time series
-        total_times
+        # Back-calculation: the GP covers the seeding period as well
+        seeding_time + total_times
     else
         nt = stationary ? total_times : total_times - 1
         future_fixed ? nt - n_forecast + fixed_offset : nt
@@ -1046,24 +1076,12 @@ function assemble_model(
     use_obs_scale = obs.scale isa Distribution
     obs_scale_prior = use_obs_scale ? obs.scale : nothing
 
-    # Back-calculation: shift cases back by reporting delay
-    shifted_cases = if !rt.use_rt
-        delay_mean = sum((i - 1) * delay_pmf[i] for i in 1:length(delay_pmf))
-        shift = round(Int, delay_mean)
-        sc = Float64.(data.confirm)
-        # Shift back: cases at time t represent infections at t - shift
-        shifted = vcat(
-            fill(max(1.0, sc[1]), shift),
-            sc[1:(end - min(shift, length(sc)))]
-        )
-        # Extend for forecast
-        if n_forecast > 0
-            vcat(shifted, fill(shifted[end], n_forecast))
-        else
-            shifted
-        end
-    else
+    shifted_cases = if rt.use_rt
         nothing
+    else
+        _shifted_cases(
+            data.confirm, seeding_time, backcalc.prior_window, n_forecast
+        ) ./ (use_obs_scale ? Statistics.mean(obs.scale) : 1.0)
     end
 
     # Breakpoints: bps[t] indexes the breakpoint levels
@@ -1139,6 +1157,7 @@ function assemble_model(
         bps,
         shifted_cases,
         backcalc.prior,
+        div(backcalc.rt_window - 1, 2),
         gt_fixed_pmf,
         delay_fixed_pmf,
         trunc_fixed_pmf,
