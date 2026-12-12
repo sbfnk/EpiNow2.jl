@@ -478,8 +478,7 @@ Time-varying reproduction number options.
   distribution with mean 1 and standard deviation 1.
 - `use_rt`: should Rt be used to generate infections and hence reported
   cases (default `true`)? `false` selects back-calculation (see
-  [`backcalc_opts`](@ref)), which is not available yet and throws an error
-  until it matches R EpiNow2.
+  [`backcalc_opts`](@ref)).
 - `rw`: step size of a random walk on Rt in days; 0 (default) means no random
   walk, 7 a weekly random walk. The random walk is combined with the Gaussian
   process unless `gp = nothing` is passed to the estimation function, as in
