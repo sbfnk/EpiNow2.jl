@@ -712,9 +712,13 @@ Uses the standard formula: log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
     + φ log(φ/(μ+φ)) + y log(μ/(μ+φ))
 """
 function _negbin2_logpmf(y::Int, μ, φ)
-    return loggamma(y + φ) - loggamma(φ) - loggamma(y + 1) +
+    return loggamma(y + φ) - loggamma(φ) - _log_factorial(y) +
         φ * log(φ / (μ + φ)) + y * log(μ / (μ + φ))
 end
+
+const _LOG_FACTORIALS = [loggamma(k + 1.0) for k in 0:10_000]
+_log_factorial(y::Int) =
+    y < length(_LOG_FACTORIALS) ? _LOG_FACTORIALS[y + 1] : loggamma(y + 1.0)
 
 """
     _negbin2_loglik(cases, reports, φ, n)
@@ -856,63 +860,73 @@ function _renewal_negbin_adjoint(Rv, initv, g, d, m, φv, cases, n)
     s = length(initv)
     G, K = length(g), length(d)
     N = s + n
+    @assert length(Rv) >= n && length(m) >= n && length(cases) >= n
 
     # Forward pass: renewal, convolution, likelihood.
     I = Vector{Float64}(undef, N)
     I[1:s] .= initv
     infectiousness = Vector{Float64}(undef, n)
-    for t in 1:n
+    @inbounds for t in 1:n
         u = s + t
         acc = 0.0
-        for j in 1:min(u - 1, G)
+        @simd for j in 1:min(u - 1, G)
             acc = muladd(I[u - j], g[j], acc)
         end
         infectiousness[t] = acc
         I[u] = Rv[t] * acc
     end
     base = Vector{Float64}(undef, n)
-    for t in 1:n
+    @inbounds for t in 1:n
         u = s + t
         acc = 0.0
-        for j in 1:min(u, K)
+        @simd for j in 1:min(u, K)
             acc = muladd(I[u - j + 1], d[j], acc)
         end
         base[t] = acc
     end
-    ll = 0.0
-    dφ = 0.0
+    # The terms of `_negbin2_logpmf` that depend on φ alone are summed once.
+    ll = n * (φv * log(φv) - loggamma(φv))
+    dφ = n * (log(φv) + 1 - digamma(φv))
     dbase = Vector{Float64}(undef, n)
     dm = Vector{Float64}(undef, n)
-    dg_φ = digamma(φv)
-    for t in 1:n
+    @inbounds for t in 1:n
         y = cases[t]
         μ_raw = base[t] * m[t]
         μ = max(μ_raw, 1.0e-6)
-        ll += _negbin2_logpmf(y, μ, φv)
+        log_μφ = log(μ + φv)
+        ll += loggamma(y + φv) - _log_factorial(y) + y * log(μ) -
+            (φv + y) * log_μφ
         dμ = μ_raw > 1.0e-6 ? y / μ - (y + φv) / (μ + φv) : 0.0
-        dφ += digamma(y + φv) - dg_φ + log(φv / (μ + φv)) + 1 -
-            (φv + y) / (μ + φv)
+        dφ += digamma(y + φv) - log_μφ - (φv + y) / (μ + φv)
         dbase[t] = dμ * m[t]
         dm[t] = dμ * base[t]
     end
 
-    # Reverse pass through the convolution and the renewal equation.
-    dI = zeros(N)
-    dd = zeros(K)
-    for t in 1:n
-        u = s + t
-        for j in 1:min(u, K)
-            dI[u - j + 1] = muladd(dbase[t], d[j], dI[u - j + 1])
-            dd[j] = muladd(dbase[t], I[u - j + 1], dd[j])
+    # Reverse pass through the convolution, base[t] = Σⱼ I[s + t - j + 1] d[j].
+    dI = Vector{Float64}(undef, N)
+    @inbounds for v in 1:N
+        acc = 0.0
+        @simd for t in max(1, v - s):min(n, v - s + K - 1)
+            acc = muladd(dbase[t], d[s + t - v + 1], acc)
         end
+        dI[v] = acc
     end
+    dd = Vector{Float64}(undef, K)
+    @inbounds for j in 1:K
+        acc = 0.0
+        @simd for t in max(1, j - s):n
+            acc = muladd(dbase[t], I[s + t - j + 1], acc)
+        end
+        dd[j] = acc
+    end
+    # ... and through the renewal equation, from the last day back.
     dR = zeros(length(Rv))
     dg = zeros(G)
-    for t in n:-1:1
+    @inbounds for t in n:-1:1
         u = s + t
         dR[t] = dI[u] * infectiousness[t]
         da = dI[u] * Rv[t]
-        for j in 1:min(u - 1, G)
+        @simd ivdep for j in 1:min(u - 1, G)
             dI[u - j] = muladd(da, g[j], dI[u - j])
             dg[j] = muladd(da, I[u - j], dg[j])
         end
