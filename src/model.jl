@@ -794,7 +794,10 @@ _primal(x::LogLinearRt) = LogLinearRt(
 # daily increments from 0; GP paths shorter than `total_times` hold their
 # last value. Both paths except the stationary GP are centred over the
 # first `n_observed` days.
-function _rt_design(basis_matrix, stationary, total_times, n_observed, bp_n, bps)
+function _rt_design(
+        basis_matrix, stationary::Bool, total_times::Int, n_observed::Int,
+        bp_n::Int, bps
+    )
     centre(M) = M .- mean(M[1:n_observed, :]; dims = 1)
     gp = if isnothing(basis_matrix)
         nothing
@@ -866,7 +869,7 @@ end
 
 # Log likelihood and its gradient with respect to each input, for the
 # composition in `_renewal_negbin_loglik`, on plain numbers.
-function _renewal_negbin_adjoint(Rv, initv, g, d, m, φv, cases, n)
+function _renewal_negbin_adjoint(Rv, initv, g, d, m, φv, cases, n::Int)
     s = length(initv)
     G, K = length(g), length(d)
     N = s + n
