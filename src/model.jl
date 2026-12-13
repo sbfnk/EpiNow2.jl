@@ -1537,7 +1537,7 @@ function _uncertain_pmf(uncertain, θs, fixed_pmf, post = identity)
     θ = isempty(θs) ? Float64[] : reduce(vcat, θs)
     pmf_at(x) = post(_composite_pmf(uncertain, _split_like(x, θs), fixed_pmf))
     θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
-    return _pmf_chain_rule(pmf_at, θ)
+    return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
 end
 
 function _composite_pmf(uncertain, θs, fixed_pmf)
@@ -1556,16 +1556,44 @@ end
 
 # Evaluates `f` with one dual per delay parameter, so that discretisation
 # and convolution have a few partials rather than one per model parameter,
-# then applies the chain rule to the partials of the model parameters.
-function _pmf_chain_rule(f, θ::AbstractVector{<:ForwardDiff.Dual{T}}) where {T}
-    N = length(θ)
-    pmf = _pmf_with_partials(f, ForwardDiff.value.(θ), Val(N))
+# then applies the chain rule to the partials of the model parameters. Each
+# task keeps the PMF and its Jacobian for the last parameter values of each
+# delay, so the chunks of one gradient build them once. A delay is looked up
+# by its fixed PMF, which each delay of a model has to itself.
+function _pmf_chain_rule(
+        f, θ::AbstractVector{<:ForwardDiff.Dual}, uncertain, fixed_pmf, post
+    )
+    x = ForwardDiff.value.(θ)
+    cache = get!(() -> IdDict{Any, Any}(), task_local_storage(), :_epinow2_pmf_cache)
+    entry = get(cache, fixed_pmf, nothing)
+    if entry === nothing || entry.x != x || entry.post !== post ||
+            length(entry.uncertain) != length(uncertain) ||
+            !all(entry.uncertain .=== uncertain)
+        entry = _pmf_cache_entry(f, x, copy(uncertain), post)
+        cache[fixed_pmf] = entry
+    end
+    return _with_model_partials(entry.values, entry.jacobian, θ)
+end
+
+function _pmf_cache_entry(f, x, uncertain, post)
+    N = length(x)
+    pmf = _pmf_with_partials(f, x, Val(N))
+    return (;
+        x, uncertain, post, values = ForwardDiff.value.(pmf),
+        jacobian = [ForwardDiff.partials(pmf[k], j) for k in eachindex(pmf), j in 1:N],
+    )
+end
+
+# The cache holds untyped entries, so the chain rule runs behind this call.
+function _with_model_partials(
+        values, jacobian, θ::AbstractVector{<:ForwardDiff.Dual{T}}
+    ) where {T}
     partials = ForwardDiff.partials.(θ)
     return [
         ForwardDiff.Dual{T}(
-            ForwardDiff.value(pmf[k]),
-            sum(ForwardDiff.partials(pmf[k], j) * partials[j] for j in 1:N)
-        ) for k in eachindex(pmf)
+            values[k],
+            sum(jacobian[k, j] * partials[j] for j in eachindex(partials))
+        ) for k in eachindex(values)
     ]
 end
 

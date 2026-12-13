@@ -190,3 +190,25 @@ end
     end
     @test isnan(EpiNow2._poisson_logpmf(3, NaN))
 end
+
+@testitem "uncertain delay PMFs are built once for all chunks of a gradient" setup = [TestSetup] begin
+    using ForwardDiff
+    calls = Ref(0)
+    ud = UncertainDistribution(
+        (μ, σ) -> (calls[] += 1; LogNormal(μ, σ)),
+        [Normal(1.6, 0.1), truncated(Normal(0.5, 0.05); lower = 0.01)],
+        10.0
+    )
+    fixed = [1.0]
+    f(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], fixed) .* y[1] .+ y[4]
+    reference(y) = EpiNow2.discretise_ad(LogNormal(y[2], y[3]), 10) .* y[1] .+ y[4]
+    y = [0.3, 1.6, 0.5, 2.0]
+    cfg = ForwardDiff.JacobianConfig(f, y, ForwardDiff.Chunk{1}())
+    f(y)
+    calls[] = 0
+    @test ForwardDiff.jacobian(f, y, cfg) ≈ ForwardDiff.jacobian(reference, y)
+    @test calls[] == 1
+    y2 = [0.3, 1.7, 0.4, 2.0]
+    @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
+    @test calls[] == 2
+end
