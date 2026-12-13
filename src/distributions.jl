@@ -240,9 +240,6 @@ function discretise(
         Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
     end
 
-    # The primary-censored CDF at `t` is the integral of `cdf(d, s)` over
-    # `(t - 1, t)`, integrated directly because the closed-form
-    # primary-censored CDF loses precision for large shapes.
     lo = Base.max(minimum(d), 0.0)
     pc_cdf(t) = t <= lo ? 0.0 : first(quadgk(s -> cdf(d, s), Base.max(t - 1, lo), t))
     cdfs = [pc_cdf(Float64(k)) for k in 0:(max_val + 1)]

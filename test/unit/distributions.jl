@@ -221,8 +221,6 @@ end
 end
 
 @testitem "discretise gamma delays with a large shape" setup = [TestSetup] begin
-    # Closed form: the integral of the gamma CDF over (t - 1, t) is
-    # [s F_a(s) - a θ F_{a+1}(s)] evaluated between the limits.
     function gamma_pmf(a, θ, max)
         G(s) = s <= 0 ? 0.0 : s * cdf(Gamma(a, θ), s) - a * θ * cdf(Gamma(a + 1, θ), s)
         Fpc(t) = G(t) - G(t - 1)
