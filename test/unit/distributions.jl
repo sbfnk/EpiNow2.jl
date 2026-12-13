@@ -272,3 +272,13 @@ end
     )
     @test plot(inc + LogNormal(0.5, 0.5)) isa Figure
 end
+
+@testitem "the gamma PMF has the right shape derivative at integer shapes" setup = [TestSetup] begin
+    using ForwardDiff
+    pmf(x) = EpiNow2.discretise_ad(Gamma(x[1], x[2]), 14)
+    for x in ([2.0, 2.0], [3.0, 1.2], [1.0, 0.7], [5.0, 0.4], [1.4, 0.38])
+        h = 1.0e-5
+        finite = hcat(((pmf(x .+ h .* e) .- pmf(x .- h .* e)) ./ 2h for e in ([1, 0], [0, 1]))...)
+        @test ForwardDiff.jacobian(pmf, x) ≈ finite atol = 1.0e-7
+    end
+end

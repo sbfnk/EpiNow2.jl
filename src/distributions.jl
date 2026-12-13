@@ -443,9 +443,21 @@ function _gamma_p(a, z)
         dd = inv(dd)
         delta = dd * c
         h *= delta
-        abs(delta - 1) < 1.0e-16 && break
+        _lentz_converged(delta, h) && break
     end
     return 1 - exp(log_prefactor) * h
+end
+
+# At an integer `a` a coefficient of the continued fraction is exactly zero
+# and the value stops changing while the derivative in `a` has not, so the
+# partials have to settle as well.
+_lentz_converged(delta::Real, h::Real) = abs(delta - 1) < 1.0e-16
+function _lentz_converged(delta::ForwardDiff.Dual, h::ForwardDiff.Dual)
+    hv = ForwardDiff.value(h)
+    return _lentz_converged(ForwardDiff.value(delta), hv) && all(
+        abs(pd * hv) <= 1.0e-14 * abs(ph) for
+            (pd, ph) in zip(ForwardDiff.partials(delta), ForwardDiff.partials(h))
+    )
 end
 
 # ── Internal helpers ─────────────────────────────────────────────────────
