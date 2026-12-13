@@ -101,6 +101,25 @@ end
     end
 end
 
+@testitem "discretise refuses uncertain parameters, as R does" setup = [TestSetup] begin
+    inc = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.62, 0.064), truncated(Normal(0.418, 0.069); lower = 0.01)],
+        14.0
+    )
+    @test_throws ArgumentError discretise(inc)
+    @test_throws ArgumentError discretise(inc + LogNormal(0.5, 0.5))
+    err = @test_throws ArgumentError discretise(inc; max = 10)
+    @test occursin("uncertain parameters", sprint(showerror, err.value))
+
+    # Code that needs one PMF still gets it at the prior means.
+    at_means = discretise(LogNormal(1.62, 0.418); max = 14)
+    @test EpiNow2._discretise_at_prior_means(inc).pmf ≈ at_means.pmf
+    fixed = discretise(LogNormal(0.5, 0.5); max = 14)
+    @test EpiNow2._discretise_at_prior_means(inc + fixed).pmf ≈
+        (at_means + fixed).pmf
+end
+
 @testitem "example delay distributions" setup = [TestSetup] begin
     @test example_generation_time() isa LogNormal
     @test example_incubation_period() isa LogNormal
