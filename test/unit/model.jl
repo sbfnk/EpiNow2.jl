@@ -131,14 +131,29 @@ end
     D = LDP.dimension(forward)
 
     rng = Xoshiro(1)
-    compared = 0
+    compared = Ref(0)
     for _ in 1:20
         θ = 0.3 .* randn(rng, D)
         lp, g_forward = LDP.logdensity_and_gradient(forward, θ)
         isfinite(lp) && all(isfinite, g_forward) || continue
         g_reverse = LDP.logdensity_and_gradient(reverse_, θ)[2]
         @test maximum(abs.(g_forward .- g_reverse) ./ (1 .+ abs.(g_forward))) < 1.0e-6
-        compared += 1
+        compared[] += 1
     end
-    @test compared >= 10
+    @test compared[] >= 10
+end
+
+@testitem "negative binomial log-PMF has the analytic gradient under ReverseDiff at very large means" setup = [TestSetup] begin
+    using EpiNow2: ReverseDiff
+    using ForwardDiff
+    for μ in (1.0e3, 1.0e100, 1.0e170), (y, φ) in ((0, 5.0), (7, 0.3), (50, 20.0))
+        f(x) = EpiNow2._negbin2_logpmf(y, x[1], x[2])
+        g_reverse = ReverseDiff.gradient(f, [μ, φ])
+        g_forward = ForwardDiff.gradient(f, [μ, φ])
+        # d/dμ = y/μ - (y + φ)/(μ + φ)
+        # The gradient is tiny at large μ, so compare relatively, not with an
+        # absolute tolerance that a zero gradient would satisfy.
+        @test g_reverse[1] ≈ y / μ - (y + φ) / (μ + φ) rtol = 1.0e-6 atol = 0
+        @test g_reverse ≈ g_forward rtol = 1.0e-6 atol = 0
+    end
 end
