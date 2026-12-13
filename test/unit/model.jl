@@ -155,8 +155,10 @@ end
     h = 1.0e-6
     finite = map(1:n) do i
         e = h .* (1:n .== i)
-        (dynamicppl.LogDensityProblems.logdensity(ldf, θ .+ e) -
-            dynamicppl.LogDensityProblems.logdensity(ldf, θ .- e)) / 2h
+        (
+            dynamicppl.LogDensityProblems.logdensity(ldf, θ .+ e) -
+                dynamicppl.LogDensityProblems.logdensity(ldf, θ .- e)
+        ) / 2h
     end
     @test isapprox(gradient, finite; rtol = 1.0e-5)
 end

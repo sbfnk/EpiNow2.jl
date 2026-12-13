@@ -517,8 +517,8 @@ Generative process:
             end
         else
             all_infections = fuse ? nothing : renewal_infections(
-                R, initial_infections, gt_pmf, total_times
-            )
+                    R, initial_infections, gt_pmf, total_times
+                )
             R_adjusted = R
         end
 
@@ -823,8 +823,10 @@ and a per-day `multiplier` (day of week, fraction observed, truncation):
 the same as composing `renewal_infections`, `convolve` and
 `_negbin2_loglik`.
 """
-function _renewal_negbin_loglik(log_R, initial_infections, gt_pmf, delay_pmf,
-        multiplier, φ, cases, n)
+function _renewal_negbin_loglik(
+        log_R, initial_infections, gt_pmf, delay_pmf,
+        multiplier, φ, cases, n
+    )
     seeding_time = length(initial_infections)
     R = exp.(_log_rt(log_R))
     infections = renewal_infections(R, initial_infections, gt_pmf, n)
@@ -836,8 +838,10 @@ end
 # model parameter. Computing the likelihood on plain numbers and its
 # gradient by a hand-written reverse pass leaves a single dot product per
 # input for the partials.
-function _renewal_negbin_loglik(log_R::LogLinearRt{<:ForwardDiff.Dual{T}},
-        initial_infections, gt_pmf, delay_pmf, multiplier, φ, cases, n) where {T}
+function _renewal_negbin_loglik(
+        log_R::LogLinearRt{<:ForwardDiff.Dual{T}},
+        initial_infections, gt_pmf, delay_pmf, multiplier, φ, cases, n
+    ) where {T}
     v = ForwardDiff.value
     Rv = exp.(_log_rt(_primal(log_R)))
     ll, dR, dinit, dg, dd, dm, dφ = _renewal_negbin_adjoint(
