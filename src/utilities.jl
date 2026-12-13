@@ -474,9 +474,10 @@ added.
 # Keyword Arguments
 - `generation_time`: generation time options from [`gt_opts`](@ref)
   (default: a lognormal with meanlog 1.6 and sdlog 0.5). Use the options the
-  model was fitted with.
-- `delays`: delay options from [`delay_opts`](@ref) (default: no delay). The
-  parameters must be fixed.
+  model was fitted with. Uncertain parameters are replaced by their prior
+  means.
+- `delays`: delay options from [`delay_opts`](@ref) (default: no delay).
+  Uncertain parameters are replaced by their prior means.
 - `CrIs`: credible intervals to summarise (default `[0.2, 0.5, 0.9]`).
 
 # Returns
