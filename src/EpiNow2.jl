@@ -195,10 +195,10 @@ export report_plots, plot_summary
             ),
             verbose = false,
         )
-        # Default Gaussian-process model. It uses the full example series
-        # because the ForwardDiff chunk width, and so the compiled gradient,
-        # depends on the number of parameters, which grows with the series
-        # length; a shorter slice would compile a different width.
+        # Default Gaussian-process model. It uses the full example series.
+        # The number of parameters grows with the series length, and the
+        # ForwardDiff chunk width (hence the compiled gradient) depends on
+        # that number, so a shorter slice would compile a different width.
         estimate_infections(
             example_confirmed();
             generation_time = workload_gt,
