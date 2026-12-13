@@ -99,6 +99,12 @@ end
         median(d) > 10 && continue
         @test maximum(abs.(EpiNow2.discretise_ad(d, 14) .- quadrature_pmf(d, 14))) < 1.0e-6
     end
+
+    # `discretise` takes the same route, and drops trailing zeros.
+    for d in (Gamma(8.0, 0.5), Gamma(20.0, 0.5), Gamma(40.0, 0.25), Gamma(200.0, 0.05))
+        pmf = discretise(d; max = 30).pmf
+        @test maximum(abs.(pmf .- quadrature_pmf(d, 30)[eachindex(pmf)])) < 1.0e-6
+    end
 end
 
 @testitem "discretise refuses uncertain parameters, as R does" setup = [TestSetup] begin

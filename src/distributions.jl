@@ -240,8 +240,7 @@ function discretise(
         Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
     end
 
-    cd = double_interval_censored(d; interval = 1, upper = max_val + 1)
-    pmf = [pdf(cd, k) for k in 0:max_val]
+    pmf = discretise_ad(d, max_val)
 
     # Remove trailing near-zeros
     last_nonzero = findlast(x -> x > 1.0e-10, pmf)
@@ -348,8 +347,8 @@ Discretise a continuous distribution into a PMF over delays `0:max_val`
 using double interval censoring, normalised to sum to one. AD-compatible
 for use inside Turing `@model` functions.
 
-Uses CensoredDistributions.jl which supports ForwardDiff through
-both LogNormal and Gamma distribution parameters.
+Gamma and lognormal delays have closed-form methods. Other distributions
+go through CensoredDistributions.jl.
 """
 function discretise_ad(d::Distribution, max_val::Int)
     # Truncating at `max_val + 1` and renormalising is the same as dividing
