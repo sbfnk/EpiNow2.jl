@@ -740,7 +740,7 @@ function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ
     return total
 end
 
-# ── Renewal to likelihood in one step ───────────────────────────────────
+# ── Observation scaling ──────────────────────────────────────────────────
 
 # Scaling of the expected reports on each of the `n` observed days by the
 # day-of-week effect, the fraction observed and truncation, each of which
