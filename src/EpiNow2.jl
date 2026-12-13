@@ -33,7 +33,7 @@ using DataFrames: DataFrames, DataFrame, Not, combine, groupby, innerjoin,
 using Dates: Dates, Date, Day
 using Distributions: Distributions, Beta, Dirac, Dirichlet, Distribution,
     Exponential, Gamma, LogNormal, NegativeBinomial, Normal, Poisson,
-    Truncated, Uniform, Weibull, cdf, fit, logpdf, params, pdf, scale, shape,
+    Truncated, Uniform, Weibull, cdf, fit, logpdf, params, scale, shape,
     truncated
 using FlexiChains: FlexiChains, VNChain
 using ForwardDiff: ForwardDiff
@@ -45,7 +45,7 @@ using ReverseDiff: ReverseDiff
 using SpecialFunctions: besseli, digamma, erfc, loggamma
 using Statistics: Statistics, mean, median, quantile, std
 using Turing: Turing, @model, @varname, InitFromParams, InitFromPrior,
-    MCMCThreads, NUTS, arraydist, filldist
+    MCMCThreads, NUTS, filldist
 
 # ── AD backends (re-exported from ADTypes for convenience in inference_opts) ─
 export AutoForwardDiff, AutoReverseDiff, AutoMooncake
