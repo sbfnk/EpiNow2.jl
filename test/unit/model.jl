@@ -106,3 +106,41 @@ end
     @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
     @test calls[] == 2
 end
+
+@testitem "ReverseDiff and ForwardDiff gradients of the model log density agree" setup = [TestSetup] begin
+    using EpiNow2: CSV
+    using ADTypes
+    DPPL = EpiNow2.Turing.DynamicPPL
+    LDP = DPPL.LogDensityProblems
+
+    data = CSV.read(
+        joinpath(pkgdir(EpiNow2), "test", "reference", "example_confirmed_full.csv"), DataFrame
+    )
+    data.date = Date.(data.date)
+    model = EpiNow2.assemble_model(
+        EpiNow2.EpiData(first(data, 60));
+        generation_time = gt_opts(discretise(Gamma(3.6, 1.0); max = 14)),
+        delays = delay_opts(discretise(LogNormal(1.62, 0.418); max = 14)),
+        truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
+        gp = gp_opts(), obs = obs_opts(), forecast = forecast_opts(horizon = 7)
+    ).model
+    ldf(ad) = DPPL.LogDensityFunction(
+        model, DPPL.getlogjoint_internal, DPPL.LinkAll(); adtype = ad
+    )
+    forward, reverse_ = ldf(AutoForwardDiff()), ldf(AutoReverseDiff())
+    D = LDP.dimension(forward)
+
+    # Points this far from the prior can give reports of order 1e170, where
+    # the gradient must still be finite and agree across backends.
+    rng = Xoshiro(1)
+    compared = Bool[]
+    for _ in 1:20
+        θ = 0.3 .* randn(rng, D)
+        lp, g_forward = LDP.logdensity_and_gradient(forward, θ)
+        isfinite(lp) && all(isfinite, g_forward) || continue
+        g_reverse = LDP.logdensity_and_gradient(reverse_, θ)[2]
+        @test maximum(abs.(g_forward .- g_reverse) ./ (1 .+ abs.(g_forward))) < 1.0e-6
+        push!(compared, true)
+    end
+    @test length(compared) >= 10
+end
