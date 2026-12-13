@@ -194,8 +194,6 @@ export report_plots, plot_summary
             ),
             verbose = false,
         )
-        # The default Gaussian-process model, which most fits use, has its own
-        # gradient code.
         estimate_infections(
             example_confirmed();
             generation_time = workload_gt,
