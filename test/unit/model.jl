@@ -130,17 +130,15 @@ end
     forward, reverse_ = ldf(AutoForwardDiff()), ldf(AutoReverseDiff())
     D = LDP.dimension(forward)
 
-    # Points this far from the prior can give reports of order 1e170, where
-    # the gradient must still be finite and agree across backends.
     rng = Xoshiro(1)
-    compared = Bool[]
+    compared = 0
     for _ in 1:20
         θ = 0.3 .* randn(rng, D)
         lp, g_forward = LDP.logdensity_and_gradient(forward, θ)
         isfinite(lp) && all(isfinite, g_forward) || continue
         g_reverse = LDP.logdensity_and_gradient(reverse_, θ)[2]
         @test maximum(abs.(g_forward .- g_reverse) ./ (1 .+ abs.(g_forward))) < 1.0e-6
-        push!(compared, true)
+        compared += 1
     end
-    @test length(compared) >= 10
+    @test compared >= 10
 end
