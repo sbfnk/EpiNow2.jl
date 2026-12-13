@@ -776,7 +776,9 @@ end
 @model function secondary_model(
         primary::AbstractVector{Int},
         secondary::AbstractVector{Int},
-        delay_pmf::AbstractVector{Float64},
+        delay_uncertain::Vector{UncertainDistribution},
+        delay_fixed_pmf::AbstractVector{Float64},
+        delay_prior_weight::Float64,
         n_obs::Int,
         burn_in::Int,
         obs_family::ObsFamily,
@@ -795,6 +797,19 @@ end
     )
     frac ~ frac_prior
     n_total = length(primary)
+
+    delay_pmf = delay_fixed_pmf
+    if !isempty(delay_uncertain)
+        delay_params = Vector{Any}(undef, length(delay_uncertain))
+        for (ci, ud) in enumerate(delay_uncertain)
+            delay_params[ci] ~ arraydist(ud.param_priors)
+            if delay_prior_weight != 1
+                Turing.@addlogprob! (delay_prior_weight - 1) *
+                    _prior_logpdf(ud, delay_params[ci])
+            end
+        end
+        delay_pmf = _uncertain_pmf(delay_uncertain, delay_params, delay_fixed_pmf)
+    end
     scaled_primary = frac .* Float64.(primary)
     conv_primary = convolve(scaled_primary, delay_pmf)
 
@@ -1364,6 +1379,17 @@ _delay_mean(d::UncertainDistribution) = mean(
     )
 )
 _delay_mean(d::CompositeDelay) = sum(_delay_mean, d.components)
+
+# Simulation and forecasting functions take fixed delays only.
+function _require_fixed(d, what::AbstractString)
+    isempty(_extract_uncertain(d)) || throw(
+        ArgumentError(
+            "$what has uncertain parameters, which cannot be used here; " *
+                "pass a delay with fixed parameters"
+        )
+    )
+    return d
+end
 
 """Extract UncertainDistribution components from any delay specification."""
 function _extract_uncertain(d::UncertainDistribution)

@@ -50,7 +50,7 @@ them and the fraction of primary observations that lead to secondary ones.
   (default: incidence).
 - `delays`: prior on the delay from primary to secondary observation, from
   [`delay_opts`](@ref) (default: a lognormal with meanlog 2.5 and sdlog
-  0.47).
+  0.47). Uncertain parameters are sampled with the rest of the model.
 - `obs`: observation model options from [`obs_opts`](@ref).
 - `inference`: inference options from [`inference_opts`](@ref).
 - `burn_in`: number of initial days left out of the likelihood, while the
@@ -94,7 +94,9 @@ function estimate_secondary(
     n_total = length(sec_data.primary)
     n_obs = n_total - burn_in
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_uncertain = _extract_uncertain(delays.dist)
+    delay_fixed_pmf = _fixed_pmf(delays.dist)
+    delay_prior_weight = delays.weight_prior ? Float64(n_obs) : 1.0
 
     verbose && @info "Estimating secondary observations..." type = secondary.type n_obs
 
@@ -104,7 +106,9 @@ function estimate_secondary(
     model = secondary_model(
         sec_data.primary,
         sec_data.secondary[(burn_in + 1):end],
-        delay_pmf,
+        delay_uncertain,
+        delay_fixed_pmf,
+        delay_prior_weight,
         n_obs,
         burn_in,
         obs.family,
@@ -154,7 +158,7 @@ of [`estimate_secondary`](@ref) with fixed parameters.
 # Keyword Arguments
 - `delays`: delay from primary to secondary observation, from
   [`delay_opts`](@ref) (default: a lognormal with meanlog 2.5 and sdlog
-  0.47).
+  0.47). The parameters must be fixed.
 - `obs`: observation model options from [`obs_opts`](@ref). Secondary
   observations are currently always drawn from a Poisson distribution.
 - `secondary`: the secondary model, from [`secondary_opts`](@ref) (default:
@@ -185,7 +189,7 @@ function simulate_secondary(
     dates = Date.(sorted.date)
     prim = Int.(sorted.primary)
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
     scaled = frac .* Float64.(prim)
     conv = convolve(scaled, delay_pmf)
     expected = calculate_secondary(
@@ -215,7 +219,8 @@ Forecast secondary observations by applying the fraction estimated by
 # Keyword Arguments
 - `delays`: delay from primary to secondary observation, from
   [`delay_opts`](@ref) (default: a lognormal with meanlog 2.5 and sdlog
-  0.47). Use the delay the secondary model was fitted with.
+  0.47). The parameters must be fixed. Use the delay the secondary model was
+  fitted with.
 - `secondary`: the secondary model, from [`secondary_opts`](@ref) (default:
   incidence).
 - `CrIs`: credible intervals to summarise (default `[0.2, 0.5, 0.9]`).
@@ -256,7 +261,7 @@ function forecast_secondary(
     frac_samples = sec_params[:frac]
     n_samples = length(frac_samples)
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
 
     # Get primary forecast samples
     primary_samples = get_samples(inf_result; variable = :reports)
