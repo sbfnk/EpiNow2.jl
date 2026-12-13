@@ -262,3 +262,13 @@ end
     @test occursin("Composite distribution:", shown)
     @test occursin("lognormal", shown)
 end
+
+@testitem "a composite delay with an uncertain component can be plotted" setup = [TestSetup] begin
+    using CairoMakie
+    inc = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.62, 0.064), truncated(Normal(0.418, 0.069); lower = 0.01)],
+        14.0
+    )
+    @test plot(inc + LogNormal(0.5, 0.5)) isa Figure
+end
