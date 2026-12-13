@@ -512,10 +512,8 @@ function forecast_infections(
     R_vals = Float64.(sorted_R.R)
     n_forecast = length(forecast_dates)
 
-    gt_pmf = _drop_zero_delay(
-        discretise(_require_fixed(generation_time.dist, "`generation_time`")).pmf
-    )
-    delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
+    gt_pmf = _drop_zero_delay(discretise(generation_time.dist).pmf)
+    delay_pmf = discretise(delays.dist).pmf
     gt_len = length(gt_pmf)
 
     # Get the last infections from each posterior sample to seed the forecast

@@ -261,7 +261,7 @@ function forecast_secondary(
     frac_samples = sec_params[:frac]
     n_samples = length(frac_samples)
 
-    delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
+    delay_pmf = discretise(delays.dist).pmf
 
     # Get primary forecast samples
     primary_samples = get_samples(inf_result; variable = :reports)

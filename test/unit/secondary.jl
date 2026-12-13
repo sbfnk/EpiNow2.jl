@@ -128,7 +128,31 @@ end
     @test nrow(result.predictions) > 0
 end
 
-@testitem "simulate and forecast refuse uncertain delays" setup = [TestSetup] begin
+@testitem "forecast_secondary accepts a fitted uncertain delay" setup = [TestSetup] begin
+    Random.seed!(42)
+    cases = example_confirmed()[1:30, :]
+    deaths = [round(Int, 0.1 * cases.confirm[max(1, t - 3)]) for t in 1:30]
+    data = DataFrame(date = cases.date, primary = cases.confirm, secondary = deaths)
+    uncertain = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.5, 0.3), truncated(Normal(0.5, 0.1); lower = 0.0)],
+        14.0
+    )
+    inference = inference_opts(samples = 50, warmup = 50, chains = 1, progress = false)
+    sec = estimate_secondary(
+        data; delays = delay_opts(uncertain),
+        obs = obs_opts(week_effect = false), burn_in = 7, inference, verbose = false
+    )
+    inf = estimate_infections(
+        cases;
+        generation_time = gt_opts(example_generation_time()),
+        delays = delay_opts(example_reporting_delay()),
+        inference, verbose = false
+    )
+    @test nrow(forecast_secondary(sec, inf; delays = delay_opts(uncertain))) > 0
+end
+
+@testitem "simulate functions refuse uncertain delays" setup = [TestSetup] begin
     uncertain = UncertainDistribution(
         (μ, σ) -> LogNormal(μ, σ),
         [Normal(1.5, 0.3), truncated(Normal(0.5, 0.1); lower = 0.0)],
