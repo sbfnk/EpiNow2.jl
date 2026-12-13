@@ -40,6 +40,7 @@ using ForwardDiff: ForwardDiff
 using LinearAlgebra: LinearAlgebra
 using Mooncake: Mooncake
 using PrecompileTools: @compile_workload, @setup_workload
+using QuadGK: quadgk
 using Random: Random
 using ReverseDiff: ReverseDiff
 using SpecialFunctions: loggamma, besseli

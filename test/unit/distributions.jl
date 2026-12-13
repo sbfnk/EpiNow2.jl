@@ -219,3 +219,23 @@ end
     @test occursin("Composite distribution:", shown)
     @test occursin("lognormal", shown)
 end
+
+@testitem "discretise gamma delays with a large shape" setup = [TestSetup] begin
+    # Closed form: the integral of the gamma CDF over (t - 1, t) is
+    # [s F_a(s) - a θ F_{a+1}(s)] evaluated between the limits.
+    function gamma_pmf(a, θ, max)
+        G(s) = s <= 0 ? 0.0 : s * cdf(Gamma(a, θ), s) - a * θ * cdf(Gamma(a + 1, θ), s)
+        Fpc(t) = G(t) - G(t - 1)
+        p = [Fpc(k + 1) - Fpc(k) for k in 0:max]
+        return p ./ sum(p)
+    end
+
+    for (a, θ, max) in [(40, 0.25, 14), (8, 0.5, 30), (100, 0.1, 20), (2, 2.0, 30), (0.5, 3.0, 30)]
+        pmf = discretise(Gamma(a, θ); max = max).pmf
+        ref = gamma_pmf(a, θ, max)
+        n = length(pmf)
+        @test all(pmf .>= 0)
+        @test sum(pmf) ≈ 1.0
+        @test pmf ≈ ref[1:n] atol = 1.0e-8
+    end
+end
