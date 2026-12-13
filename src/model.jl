@@ -703,7 +703,7 @@ Uses the standard formula: log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
     + φ log(φ/(μ+φ)) + y log(μ/(μ+φ))
 """
 function _negbin2_logpmf(y::Int, μ, φ)
-    # Differences of logs, not log of ratios: ReverseDiff overflows for large μ.
+    # Take differences of logs to avoid the overflow ReverseDiff hits at large μ.
     log_total = log(μ + φ)
     return loggamma(y + φ) - loggamma(φ) - loggamma(y + 1) +
         φ * (log(φ) - log_total) + y * (log(μ) - log_total)
