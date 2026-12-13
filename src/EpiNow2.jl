@@ -183,6 +183,7 @@ export report_plots, plot_summary
     workload_gt = gt_opts(example_generation_time())
     workload_delays = delay_opts(example_reporting_delay())
     @compile_workload begin
+        # Random-walk model (`rw = 7`, no Gaussian process).
         estimate_infections(
             workload_data;
             generation_time = workload_gt,
@@ -194,6 +195,10 @@ export report_plots, plot_summary
             ),
             verbose = false,
         )
+        # Default Gaussian-process model. It uses the full example series
+        # because the ForwardDiff chunk width, and so the compiled gradient,
+        # depends on the number of parameters, which grows with the series
+        # length; a shorter slice would compile a different width.
         estimate_infections(
             example_confirmed();
             generation_time = workload_gt,
