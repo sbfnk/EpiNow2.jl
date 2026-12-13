@@ -351,8 +351,8 @@ function _primary_censored_cdfs(d::Gamma, n::Int)
     for j in 0:(n - 1)
         if j == 0 && a < 1
             # The density is unbounded at zero and overflows at the tiny
-            # points the quadrature probes. Substituting u = s^(1 / a) turns
-            # the integrand into a smooth function of s.
+            # points the quadrature probes. With u = s^(1 / a) the integrand
+            # is a smooth function of s.
             h(u) = exp(-u / θ - loggamma(a) - a * log(θ)) / a
             mass[1] = first(quadgk(s -> h(s^(1 / a)), 0, 1))
             weighted[1] = first(quadgk(s -> h(s^(1 / a)) * (1 - s^(1 / a)), 0, 1))
