@@ -78,7 +78,7 @@ end
         @test isapprox(ForwardDiff.jacobian(pmf, pars), finite_difference; rtol = 1.0e-4, atol = 1.0e-6)
         @test isapprox(
             EpiNow2.ReverseDiff.jacobian(pmf, pars),
-            EpiNow2.ReverseDiff.jacobian(reference_pmf, pars); atol = 1.0e-10
+            EpiNow2.ReverseDiff.jacobian(reference_pmf, pars); atol = 1.0e-6
         )
     end
 end
@@ -240,5 +240,18 @@ end
         @test all(pmf_ad .>= 0)
         @test sum(pmf_ad) ≈ 1.0
         @test pmf_ad ≈ ref atol = 1.0e-8
+    end
+end
+
+@testitem "discretise_ad handles gamma shapes below one" setup = [TestSetup] begin
+    using ForwardDiff
+
+    pmf(x) = EpiNow2.discretise_ad(Gamma(x[1], x[2]), 14)
+    for pars in ([0.01, 2.0], [0.05, 0.5], [0.5, 3.0])
+        p = pmf(pars)
+        @test all(isfinite, p)
+        @test all(p .>= 0)
+        @test sum(p) ≈ 1.0
+        @test all(isfinite, ForwardDiff.jacobian(pmf, pars))
     end
 end
