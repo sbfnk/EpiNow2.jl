@@ -1380,7 +1380,6 @@ _delay_mean(d::UncertainDistribution) = mean(
 )
 _delay_mean(d::CompositeDelay) = sum(_delay_mean, d.components)
 
-# Simulation and forecasting functions take fixed delays only.
 function _require_fixed(d, what::AbstractString)
     isempty(_extract_uncertain(d)) || throw(
         ArgumentError(
