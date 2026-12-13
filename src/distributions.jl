@@ -338,11 +338,11 @@ function _primary_censored_cdfs(d::Distribution, n::Int)
     end
 end
 
-# The closed form in CensoredDistributions subtracts two terms that nearly
-# cancel at large shapes, and its gamma CDF loses accuracy there, giving
-# negative or zero PMF values. Integrating the density over each day avoids
-# both and differentiates with ForwardDiff: the primary-censored CDF at `t` is
-# the mass below `t - 1` plus the mass in `(t - 1, t)` weighted by `t - u`.
+# At large shapes the closed form in CensoredDistributions subtracts two nearly
+# equal terms and its gamma CDF loses accuracy, which gives negative or zero
+# PMF values. Integrating the density over each day avoids both problems and
+# works with ForwardDiff. The primary-censored CDF at `t` is the mass below
+# `t - 1` plus the mass in `(t - 1, t)` weighted by `t - u`.
 function _primary_censored_cdfs(d::Gamma, n::Int)
     T = promote_type(Distributions.partype(d), Float64)
     mass = zeros(T, n)
