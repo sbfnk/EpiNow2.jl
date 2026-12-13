@@ -328,6 +328,33 @@ end
 
 # ── AD-safe discretisation ───────────────────────────────────────────────
 
+# Primary-censored CDF (uniform primary event of width one) at 0:n.
+function _primary_censored_cdfs(d::Distribution, n::Int)
+    pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
+    lo, hi = minimum(pc), maximum(pc)
+    T = promote_type(Distributions.partype(d), Float64)
+    return map(0:n) do k
+        k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
+    end
+end
+
+# The closed form in CensoredDistributions subtracts two terms that nearly
+# cancel at large shapes, and its gamma CDF loses accuracy there, giving
+# negative or zero PMF values. Integrating the density over each day avoids
+# both and differentiates with ForwardDiff: the primary-censored CDF at `t` is
+# the mass below `t - 1` plus the mass in `(t - 1, t)` weighted by `t - u`.
+function _primary_censored_cdfs(d::Gamma, n::Int)
+    T = promote_type(Distributions.partype(d), Float64)
+    mass = zeros(T, n)
+    weighted = zeros(T, n)
+    for j in 0:(n - 1)
+        mass[j + 1] = first(quadgk(u -> pdf(d, u), j, j + 1))
+        weighted[j + 1] = first(quadgk(u -> pdf(d, u) * (j + 1 - u), j, j + 1))
+    end
+    below = cumsum(mass)
+    return [zero(T); [weighted[t] + (t > 1 ? below[t - 1] : zero(T)) for t in 1:n]]
+end
+
 """
     discretise_ad(d::Distribution, max_val::Int)
 
@@ -344,12 +371,7 @@ function discretise_ad(d::Distribution, max_val::Int)
     # a truncated distribution would recompute its normalising constant at
     # every boundary. Adjacent delay intervals share a boundary, so the CDF
     # is evaluated once per boundary rather than twice per delay.
-    pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
-    lo, hi = minimum(pc), maximum(pc)
-    T = promote_type(Distributions.partype(d), Float64)
-    cdfs = map(0:(max_val + 1)) do k
-        k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
-    end
+    cdfs = _primary_censored_cdfs(d, max_val + 1)
     pmf = map(0:max_val) do k
         p = cdfs[k + 2] - cdfs[k + 1]
         p > 0 ? p : zero(p)

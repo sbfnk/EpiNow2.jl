@@ -237,3 +237,19 @@ end
         @test pmf ≈ ref[1:n] atol = 1.0e-8
     end
 end
+
+@testitem "discretise_ad matches the exact gamma PMF at large shapes" setup = [TestSetup] begin
+    function gamma_pmf(a, θ, max)
+        G(s) = s <= 0 ? 0.0 : s * cdf(Gamma(a, θ), s) - a * θ * cdf(Gamma(a + 1, θ), s)
+        Fpc(t) = G(t) - G(t - 1)
+        p = [Fpc(k + 1) - Fpc(k) for k in 0:max]
+        return p ./ sum(p)
+    end
+
+    for (a, θ, max) in [(40, 0.25, 14), (8, 0.5, 30), (100, 0.1, 20), (2, 2.0, 30), (0.5, 3.0, 30)]
+        pmf = EpiNow2.discretise_ad(Gamma(a, θ), max)
+        @test all(pmf .>= 0)
+        @test sum(pmf) ≈ 1.0
+        @test pmf ≈ gamma_pmf(a, θ, max) atol = 1.0e-8
+    end
+end
