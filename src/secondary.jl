@@ -219,8 +219,8 @@ Forecast secondary observations by applying the fraction estimated by
 # Keyword Arguments
 - `delays`: delay from primary to secondary observation, from
   [`delay_opts`](@ref) (default: a lognormal with meanlog 2.5 and sdlog
-  0.47). Uncertain parameters are replaced by their prior means. Use the delay
-  the secondary model was fitted with.
+  0.47). Uncertain parameters take their prior means. Use the delay the
+  secondary model was fitted with.
 - `secondary`: the secondary model, from [`secondary_opts`](@ref) (default:
   incidence).
 - `CrIs`: credible intervals to summarise (default `[0.2, 0.5, 0.9]`).
