@@ -712,8 +712,10 @@ Uses the standard formula: log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
     + φ log(φ/(μ+φ)) + y log(μ/(μ+φ))
 """
 function _negbin2_logpmf(y::Int, μ, φ)
-    return loggamma(y + φ) - loggamma(φ) - _log_factorial(y) +
-        φ * log(φ / (μ + φ)) + y * log(μ / (μ + φ))
+    # log1p keeps the derivatives finite at very large means, where
+    # reverse-mode AD of `log(φ / (μ + φ))` underflows to zero.
+    return loggamma(y + φ) - loggamma(φ) - _log_factorial(y) -
+        φ * log1p(μ / φ) - y * log1p(φ / μ)
 end
 
 # Unlike `logpdf(Poisson(μ), y)`, a NaN mean gives a NaN log density, which

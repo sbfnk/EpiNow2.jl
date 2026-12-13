@@ -214,3 +214,19 @@ end
     @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
     @test calls[] == 2
 end
+
+@testitem "the negative binomial likelihood keeps its gradient at very large means" setup = [TestSetup] begin
+    using ForwardDiff
+    cases = [0, 3, 250, 4000]
+    φ = 4.0
+    for log_mean in (-10.0, 3.0, 60.0, 200.0, 400.0, 650.0)
+        f(x) = EpiNow2._negbin2_loglik(cases, exp.(x), φ, 4)
+        x = fill(log_mean, 4)
+        μ = exp(log_mean)
+        # d/dlog(μ) of the log PMF is y - (y + φ) μ / (μ + φ).
+        exact = cases .- (cases .+ φ) ./ (1 + φ / μ)
+        @test ForwardDiff.gradient(f, x) ≈ exact
+        @test EpiNow2.ReverseDiff.gradient(f, x) ≈ exact
+        @test f(x) ≈ sum(logpdf(EpiNow2.NegativeBinomial2(μ, φ), y) for y in cases) rtol = 1.0e-8
+    end
+end
