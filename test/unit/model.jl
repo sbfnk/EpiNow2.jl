@@ -151,8 +151,8 @@ end
         g_reverse = ReverseDiff.gradient(f, [μ, φ])
         g_forward = ForwardDiff.gradient(f, [μ, φ])
         # d/dμ = y/μ - (y + φ)/(μ + φ)
-        # The gradient is tiny at large μ, so compare relatively, not with an
-        # absolute tolerance that a zero gradient would satisfy.
+        # The gradient is tiny at large μ. Use a relative tolerance, because an
+        # absolute one would pass a zero gradient.
         @test g_reverse[1] ≈ y / μ - (y + φ) / (μ + φ) rtol = 1.0e-6 atol = 0
         @test g_reverse ≈ g_forward rtol = 1.0e-6 atol = 0
     end
