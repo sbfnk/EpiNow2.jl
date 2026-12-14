@@ -100,7 +100,7 @@ function CairoMakie.Makie.plot(d::CompositeDelay; n_samples::Int = 50)
         )
     end
 
-    mean_pmf = discretise(d).pmf
+    mean_pmf = EpiNow2._discretise_at_prior_means(d).pmf
     stairs!(
         ax, -0.5:(length(mean_pmf) - 0.5), vcat(mean_pmf, [0.0]);
         color = :steelblue, linewidth = 2.5, step = :post
