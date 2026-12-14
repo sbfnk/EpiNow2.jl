@@ -586,7 +586,7 @@ Generative process:
     if fuse
         expected_reports = nothing
     else
-        # Convolve all infections, including the seeding period, then drop the seeding period
+        # Convolve all infections, seeding period included, and keep the reports after it
         expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
     end
 
@@ -1264,9 +1264,8 @@ function assemble_model(
     end
 
     # Seeding time as R's `get_seeding_time()`: the rounded sum of the delay
-    # means, but at least the maximum generation time (the length of
-    # `gt_pmf`, which starts at a delay of 1) when Rt is estimated, and at
-    # least 1.
+    # means, but at least 1 and, when Rt is estimated, at least the maximum
+    # generation time (the length of `gt_pmf`, which starts at a delay of 1).
     seeding_time = max(
         round(Int, _delay_mean(delays.dist)),
         rt.use_rt ? length(gt_pmf) : 1
