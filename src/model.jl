@@ -1038,7 +1038,7 @@ end
     if !isempty(delay_uncertain)
         delay_params = Vector{Any}(undef, length(delay_uncertain))
         for (ci, ud) in enumerate(delay_uncertain)
-            delay_params[ci] ~ arraydist(ud.param_priors)
+            delay_params[ci] ~ _param_prior(ud)
             if delay_prior_weight != 1
                 Turing.@addlogprob! (delay_prior_weight - 1) *
                     _prior_logpdf(ud, delay_params[ci])
