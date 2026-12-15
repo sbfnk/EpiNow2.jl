@@ -95,7 +95,7 @@ rt_opts()
 result = estimate_infections(
     reported_cases;
     generation_time = gt_opts(generation_time),
-    delays = delay_opts(discretise(delay)),
+    delays = delay_opts(delay),
     forecast = forecast_opts(horizon = 7),
     inference = inference_opts(samples = 250, warmup = 250, chains = 1),
     verbose = false

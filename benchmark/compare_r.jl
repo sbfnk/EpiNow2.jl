@@ -5,9 +5,10 @@
 #
 # Run with: julia --project=test benchmark/compare_r.jl [days] [seed]
 #
-# 120 days, seeds 1 to 3, one thread, Julia and R run one after the other:
-#   Julia: 157 to 221 s, 574 to 700 gradients/iter, 0.365 to 0.42 ms per gradient
-#   R:     105 to 130 s, 494 to 567 gradients/iter, 0.277 to 0.299 ms per gradient
+# 120 days, seeds 1 to 9, one thread, R EpiNow2 at 557bbe08:
+#   Julia: 52 to 86 s, 475 to 725 gradients/iter, 0.15 to 0.16 ms per gradient
+#   R:     84 to 115 s (390 s on seed 1), 726 to 1004 gradients/iter (4008 on
+#          seed 1), 0.13 to 0.15 ms per gradient
 using EpiNow2, Distributions, Random
 
 days = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 60
@@ -36,7 +37,7 @@ data = first(data, days)
 assembled = EpiNow2.assemble_model(
     EpiNow2.EpiData(data);
     generation_time = gt_opts(gt),
-    delays = delay_opts(discretise(inc + LogNormal(0.5, 0.5))),
+    delays = delay_opts(inc + discretise(LogNormal(0.5, 0.5); max = 14)),
     truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
     gp = gp_opts(basis_prop = 0.2, boundary_scale = 1.5), obs = obs_opts(),
     forecast = forecast_opts(horizon = 14)

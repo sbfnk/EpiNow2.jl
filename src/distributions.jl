@@ -240,11 +240,7 @@ function discretise(
         Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
     end
 
-    lo = Base.max(minimum(d), 0.0)
-    pc_cdf(t) = t <= lo ? 0.0 : first(quadgk(s -> cdf(d, s), Base.max(t - 1, lo), t))
-    cdfs = [pc_cdf(Float64(k)) for k in 0:(max_val + 1)]
-    pmf = Base.max.(diff(cdfs), 0.0)
-    pmf ./= sum(pmf)
+    pmf = discretise_ad(d, max_val)
 
     # Remove trailing near-zeros
     last_nonzero = findlast(x -> x > 1.0e-10, pmf)
@@ -263,15 +259,31 @@ Return a copy (already discretised).
 discretise(d::NonParametricDist; kwargs...) = NonParametricDist(copy(d.pmf))
 
 """
-    discretise(d::UncertainDistribution; kwargs...) -> NonParametricDist
+    discretise(d::UncertainDistribution; kwargs...)
 
-Discretise at the prior mean parameter values.
+Throw an `ArgumentError`, as R EpiNow2 does: a PMF needs fixed parameters.
+Pass the distribution to [`gt_opts`](@ref) or [`delay_opts`](@ref) as it is,
+and the model samples its parameters.
 """
-function discretise(d::UncertainDistribution; max::Union{Int, Nothing} = nothing, kwargs...)
-    mean_params = [mean(p) for p in d.param_priors]
-    max_val = isnothing(max) ? Int(d.max) : max
-    dist = d.constructor(mean_params...)
-    return discretise(dist; max = max_val, kwargs...)
+function discretise(d::UncertainDistribution; kwargs...)
+    throw(
+        ArgumentError(
+            "cannot discretise a distribution with uncertain parameters; " *
+                "pass it to `gt_opts()` or `delay_opts()` without discretising"
+        )
+    )
+end
+
+# PMF at the prior means of any uncertain parameters, for code that needs a
+# single PMF rather than sampling the parameters.
+_discretise_at_prior_means(d) = discretise(d)
+function _discretise_at_prior_means(d::UncertainDistribution)
+    dist = d.constructor((mean(p) for p in d.param_priors)...)
+    return discretise(dist; max = Int(d.max))
+end
+function _discretise_at_prior_means(d::CompositeDelay)
+    pmfs = [_discretise_at_prior_means(c).pmf for c in d.components]
+    return NonParametricDist(reduce(_convolve_pmfs, pmfs))
 end
 
 """
@@ -372,8 +384,8 @@ Discretise a continuous distribution into a PMF over delays `0:max_val`
 using double interval censoring, normalised to sum to one. AD-compatible
 for use inside Turing `@model` functions.
 
-Uses CensoredDistributions.jl which supports ForwardDiff through
-both LogNormal and Gamma distribution parameters.
+Gamma and lognormal delays have closed-form methods. Other distributions
+go through CensoredDistributions.jl.
 """
 function discretise_ad(d::Distribution, max_val::Int)
     # Truncating at `max_val + 1` and renormalising is the same as dividing
@@ -387,6 +399,97 @@ function discretise_ad(d::Distribution, max_val::Int)
         p > 0 ? p : zero(p)
     end
     return pmf ./ sum(pmf)
+end
+
+# With a Uniform(0, 1) primary event, the primary-censored CDF of a delay
+# with CDF F is H(x) - H(x - 1), where H(t) = ∫₀ᵗ F = t F(t) - E[D; D ≤ t].
+# The PMF over 0:max_val is then the second difference of H at the integers.
+# For gamma and lognormal delays H has a closed form that ForwardDiff can
+# differentiate through, at a fraction of the cost of the generic method.
+function _pmf_from_integrated_cdf(H, max_val::Int)
+    Hs = map(H, 0:(max_val + 1))
+    pmf = map(0:max_val) do j
+        before = j == 0 ? zero(eltype(Hs)) : Hs[j]
+        p = Hs[j + 2] - 2 * Hs[j + 1] + before
+        p > 0 ? p : zero(p)
+    end
+    return pmf ./ sum(pmf)
+end
+
+# P(k + 1, z) follows from P(k, z) by recurrence, so each integer boundary
+# needs one evaluation of the incomplete gamma function.
+function discretise_ad(d::Gamma, max_val::Int)
+    k, θ = Distributions.params(d)
+    log_gamma_k1 = loggamma(k + 1)
+    return _pmf_from_integrated_cdf(max_val) do t
+        t == 0 && return zero(k * θ)
+        z = t / θ
+        p_k = _gamma_p(k, z)
+        p_k1 = p_k - exp(k * log(z) - z - log_gamma_k1)
+        t * p_k - k * θ * p_k1
+    end
+end
+
+function discretise_ad(d::LogNormal, max_val::Int)
+    μ, σ = Distributions.params(d)
+    mean_delay = exp(μ + σ^2 / 2)
+    return _pmf_from_integrated_cdf(max_val) do t
+        t == 0 && return zero(μ * σ)
+        z = (log(t) - μ) / σ
+        t * _normal_cdf(z) - mean_delay * _normal_cdf(z - σ)
+    end
+end
+
+_normal_cdf(z) = erfc(-z / sqrt(2)) / 2
+
+# Regularised lower incomplete gamma function P(a, z), by series below
+# z = a + 1 and by Lentz's continued fraction for 1 - P above, written for
+# any real type so that ForwardDiff can differentiate it in `a` and `z`.
+function _gamma_p(a, z)
+    z <= 0 && return zero(a * z)
+    log_prefactor = a * log(z) - z - loggamma(a)
+    if z < a + 1
+        term = inv(a)
+        total = term
+        ap = a
+        for _ in 1:1000
+            ap += 1
+            term *= z / ap
+            total += term
+            abs(term) < abs(total) * 1.0e-16 && break
+        end
+        return total * exp(log_prefactor)
+    end
+    tiny = 1.0e-300
+    b = z + 1 - a
+    c = one(b) / tiny
+    dd = inv(b)
+    h = dd
+    for i in 1:1000
+        an = -i * (i - a)
+        b += 2
+        dd = an * dd + b
+        abs(dd) < tiny && (dd = oftype(dd, tiny))
+        c = b + an / c
+        abs(c) < tiny && (c = oftype(c, tiny))
+        dd = inv(dd)
+        delta = dd * c
+        h *= delta
+        _lentz_converged(delta, h) && break
+    end
+    return 1 - exp(log_prefactor) * h
+end
+
+# At an integer `a` a coefficient of the continued fraction is exactly zero
+# and the value stops changing while the derivative in `a` has not, so the
+# partials have to settle as well.
+_lentz_converged(delta::Real, h::Real) = abs(delta - 1) < 1.0e-16
+function _lentz_converged(delta::ForwardDiff.Dual, h::ForwardDiff.Dual)
+    hv = ForwardDiff.value(h)
+    return _lentz_converged(ForwardDiff.value(delta), hv) && all(
+        abs(pd * hv) <= 1.0e-14 * abs(ph) for
+            (pd, ph) in zip(ForwardDiff.partials(delta), ForwardDiff.partials(h))
+    )
 end
 
 # ── Internal helpers ─────────────────────────────────────────────────────

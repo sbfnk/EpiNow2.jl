@@ -79,11 +79,118 @@ end
     for (ud, pars) in ((gamma, [1.4, 0.38]), (lognormal, [1.6, 0.5]))
         y = [0.3, pars..., 2.0]
         direct(y) = EpiNow2.discretise_ad(ud.constructor(y[2:3]...), Int(ud.max)) .* y[1] .+ y[4]
-        chained(y) = EpiNow2._uncertain_component_pmf(ud, y[2:3]) .* y[1] .+ y[4]
+        chained(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], [1.0]) .* y[1] .+ y[4]
         @test chained(y) ≈ direct(y)
         @test ForwardDiff.jacobian(chained, y) ≈ ForwardDiff.jacobian(direct, y)
         @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max) + 1, 2)
     end
+end
+
+@testitem "the fused likelihood has the gradient of its composition" setup = [TestSetup] begin
+    using ForwardDiff, Random
+    Random.seed!(2)
+    seeding, n, n_R, n_gt, n_delay, n_gp, n_bp = 14, 60, 74, 14, 29, 8, 5
+    gp_design, bp_design = randn(n_R, n_gp), randn(n_R, n_bp)
+    cases = rand(0:200, n)
+    cases[5] = 0
+    # Every input depends on the parameters, so each gets partials.
+    function inputs(x)
+        offset = 0
+        take(k) = (offset += k; x[(offset - k + 1):offset])
+        log_R = EpiNow2.LogLinearRt(
+            take(1)[1], (gp_design, take(n_gp)), (bp_design, take(n_bp) ./ 5), n_R
+        )
+        initial = exp.(take(seeding))
+        gt = abs.(take(n_gt))
+        delay = abs.(take(n_delay))
+        multiplier = exp.(take(n) ./ 3)
+        φ = exp(take(1)[1])
+        return log_R, initial, gt ./ sum(gt), delay ./ sum(delay), multiplier, φ
+    end
+    composed(x) = invoke(
+        EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, inputs(x)..., cases, n
+    )
+    fused(x) = EpiNow2._renewal_negbin_loglik(inputs(x)..., cases, n)
+    x = 0.3 .* randn(1 + n_gp + n_bp + seeding + n_gt + n_delay + n + 1)
+    @test fused(x) ≈ composed(x)
+    @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
+
+    # Inputs without partials, as with a fixed delay or no truncation, and
+    # no breakpoints.
+    log_R, initial, gt, delay, multiplier, φ = inputs(x)
+    scaled(f) = y -> f(
+        EpiNow2.LogLinearRt(y[1], log_R.gp, nothing, n_R),
+        initial, gt, delay, multiplier, φ, cases, n
+    )
+    @test ForwardDiff.gradient(scaled(EpiNow2._renewal_negbin_loglik), [1.1]) ≈
+        ForwardDiff.gradient(
+        scaled((a...) -> invoke(EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, a...)),
+        [1.1]
+    )
+end
+
+@testitem "model gradients match finite differences with every observation step" setup = [TestSetup] begin
+    using ForwardDiff, Random
+    dynamicppl = EpiNow2.Turing.DynamicPPL
+    lognormal = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(0.5, 0.2), truncated(Normal(0.3, 0.1); lower = 0.01)], 10.0
+    )
+    model = EpiNow2.assemble_model(
+        EpiNow2.EpiData(_test_data());
+        generation_time = gt_opts(Gamma(2.0, 2.0)),
+        delays = delay_opts(lognormal), truncation = trunc_opts(lognormal),
+        rt = rt_opts(), backcalc = EpiNow2.backcalc_opts(), gp = gp_opts(),
+        obs = obs_opts(scale = truncated(Normal(0.5, 0.1); lower = 0, upper = 1)),
+        forecast = forecast_opts(horizon = 7)
+    ).model
+    ldf = dynamicppl.LogDensityFunction(
+        model, dynamicppl.getlogjoint_internal, dynamicppl.LinkAll();
+        adtype = AutoForwardDiff()
+    )
+    n = dynamicppl.LogDensityProblems.dimension(ldf)
+    Random.seed!(1)
+    θ = 0.3 .* randn(n)
+    _, gradient = dynamicppl.LogDensityProblems.logdensity_and_gradient(ldf, θ)
+    h = 1.0e-6
+    finite = map(1:n) do i
+        e = h .* (1:n .== i)
+        (
+            dynamicppl.LogDensityProblems.logdensity(ldf, θ .+ e) -
+                dynamicppl.LogDensityProblems.logdensity(ldf, θ .- e)
+        ) / 2h
+    end
+    @test isapprox(gradient, finite; rtol = 1.0e-5)
+end
+
+@testitem "Rt design matrices reproduce the GP and breakpoint paths" setup = [TestSetup] begin
+    using Random, Statistics
+    Random.seed!(4)
+    total_times, n_observed, n_basis = 30, 24, 6
+    bps = vcat(fill(1, 7), fill(2, 7), fill(3, 7), fill(4, 9))
+    bp_n = maximum(bps) - 1
+    coefficients, effects = randn(n_basis), randn(bp_n)
+    hold(x) = x[min.(1:total_times, length(x))]
+    centre(x) = x .- mean(x[1:n_observed])
+    bp_path = vcat(0.0, cumsum(effects))[bps]
+    # A non-stationary GP of daily increments, ending before the forecast.
+    basis = randn(total_times - 4, n_basis)
+    design = EpiNow2._rt_design(basis, false, total_times, n_observed, bp_n, bps)
+    gp_path = hold(vcat(0.0, cumsum(basis * coefficients)))
+    @test design.gp * coefficients ≈ centre(gp_path)
+    @test design.bp * effects ≈ centre(bp_path)
+    # A stationary GP is neither summed nor centred.
+    basis = randn(total_times - 3, n_basis)
+    design = EpiNow2._rt_design(basis, true, total_times, n_observed, 0, bps)
+    @test design.gp * coefficients ≈ hold(basis * coefficients)
+    @test isnothing(design.bp)
+end
+
+@testitem "the Poisson likelihood returns NaN rather than failing on a NaN mean" setup = [TestSetup] begin
+    for y in (0, 1, 7, 250), μ in (1.0e-6, 0.3, 12.0, 900.0)
+        @test EpiNow2._poisson_logpmf(y, μ) ≈ logpdf(Poisson(μ), y)
+    end
+    @test isnan(EpiNow2._poisson_logpmf(3, NaN))
 end
 
 @testitem "uncertain delay PMFs are built once for all chunks of a gradient" setup = [TestSetup] begin
@@ -94,7 +201,8 @@ end
         [Normal(1.6, 0.1), truncated(Normal(0.5, 0.05); lower = 0.01)],
         10.0
     )
-    f(y) = EpiNow2._uncertain_component_pmf(ud, y[2:3]) .* y[1] .+ y[4]
+    fixed = [1.0]
+    f(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], fixed) .* y[1] .+ y[4]
     reference(y) = EpiNow2.discretise_ad(LogNormal(y[2], y[3]), 10) .* y[1] .+ y[4]
     y = [0.3, 1.6, 0.5, 2.0]
     cfg = ForwardDiff.JacobianConfig(f, y, ForwardDiff.Chunk{1}())
@@ -105,4 +213,20 @@ end
     y2 = [0.3, 1.7, 0.4, 2.0]
     @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
     @test calls[] == 2
+end
+
+@testitem "the negative binomial likelihood keeps its gradient at very large means" setup = [TestSetup] begin
+    using ForwardDiff
+    cases = [0, 3, 250, 4000]
+    φ = 4.0
+    for log_mean in (-10.0, 3.0, 60.0, 200.0, 400.0, 650.0)
+        f(x) = EpiNow2._negbin2_loglik(cases, exp.(x), φ, 4)
+        x = fill(log_mean, 4)
+        μ = exp(log_mean)
+        # d/dlog(μ) of the log PMF is y - (y + φ) μ / (μ + φ).
+        exact = cases .- (cases .+ φ) ./ (1 + φ / μ)
+        @test ForwardDiff.gradient(f, x) ≈ exact
+        @test EpiNow2.ReverseDiff.gradient(f, x) ≈ exact
+        @test f(x) ≈ sum(logpdf(EpiNow2.NegativeBinomial2(μ, φ), y) for y in cases) rtol = 1.0e-8
+    end
 end
