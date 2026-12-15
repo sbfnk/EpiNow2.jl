@@ -87,6 +87,49 @@ end
     end
 end
 
+@testitem "closed-form discretisation matches quadrature across parameters" setup = [TestSetup] begin
+    # Primary-censored PMF by the midpoint rule over the primary window, an
+    # independent check that also covers gamma shapes the confluent
+    # hypergeometric method cannot evaluate.
+    function quadrature_pmf(d, max_delay; n = 20_000)
+        u = ((1:n) .- 0.5) ./ n
+        F(x) = sum(cdf(d, x - v) for v in u) / n
+        p = diff([F(k) for k in 0:max_delay])
+        return p ./ sum(p)
+    end
+    gammas = [Gamma(k, θ) for k in (0.3, 2.0, 40.0, 200.0) for θ in (0.05, 0.25, 1.0, 3.0)]
+    lognormals = [LogNormal(μ, σ) for μ in (-1.0, 0.5, 1.6, 2.5) for σ in (0.05, 0.4, 1.2, 2.5)]
+    for d in vcat(gammas, lognormals)
+        median(d) > 10 && continue
+        @test maximum(abs.(EpiNow2.discretise_ad(d, 14) .- quadrature_pmf(d, 14))) < 1.0e-6
+    end
+
+    # `discretise` takes the same route, and drops trailing zeros.
+    for d in (Gamma(8.0, 0.5), Gamma(20.0, 0.5), Gamma(40.0, 0.25), Gamma(200.0, 0.05))
+        pmf = discretise(d; max = 30).pmf
+        @test maximum(abs.(pmf .- quadrature_pmf(d, 30)[eachindex(pmf)])) < 1.0e-6
+    end
+end
+
+@testitem "discretise refuses uncertain parameters, as R does" setup = [TestSetup] begin
+    inc = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.62, 0.064), truncated(Normal(0.418, 0.069); lower = 0.01)],
+        14.0
+    )
+    @test_throws ArgumentError discretise(inc)
+    @test_throws ArgumentError discretise(inc + LogNormal(0.5, 0.5))
+    err = @test_throws ArgumentError discretise(inc; max = 10)
+    @test occursin("uncertain parameters", sprint(showerror, err.value))
+
+    # Code that needs one PMF still gets it at the prior means.
+    at_means = discretise(LogNormal(1.62, 0.418); max = 14)
+    @test EpiNow2._discretise_at_prior_means(inc).pmf ≈ at_means.pmf
+    fixed = discretise(LogNormal(0.5, 0.5); max = 14)
+    @test EpiNow2._discretise_at_prior_means(inc + fixed).pmf ≈
+        (at_means + fixed).pmf
+end
+
 @testitem "example delay distributions" setup = [TestSetup] begin
     @test example_generation_time() isa LogNormal
     @test example_incubation_period() isa LogNormal
@@ -227,4 +270,24 @@ end
     shown = sprint(show, MIME"text/plain"(), delays)
     @test occursin("Composite distribution:", shown)
     @test occursin("lognormal", shown)
+end
+
+@testitem "a composite delay with an uncertain component can be plotted" setup = [TestSetup] begin
+    using CairoMakie
+    inc = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.62, 0.064), truncated(Normal(0.418, 0.069); lower = 0.01)],
+        14.0
+    )
+    @test plot(inc + LogNormal(0.5, 0.5)) isa Figure
+end
+
+@testitem "the gamma PMF has the right shape derivative at integer shapes" setup = [TestSetup] begin
+    using ForwardDiff
+    pmf(x) = EpiNow2.discretise_ad(Gamma(x[1], x[2]), 14)
+    for x in ([2.0, 2.0], [3.0, 1.2], [1.0, 0.7], [5.0, 0.4], [1.4, 0.38])
+        h = 1.0e-5
+        finite = hcat(((pmf(x .+ h .* e) .- pmf(x .- h .* e)) ./ 2h for e in ([1, 0], [0, 1]))...)
+        @test ForwardDiff.jacobian(pmf, x) ≈ finite atol = 1.0e-7
+    end
 end

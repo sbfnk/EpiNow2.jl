@@ -59,8 +59,9 @@ incubation_period = UncertainDistribution(
 # Reporting delay: symptom onset to case report (fixed).
 reporting_delay = LogNormal(0.5, 0.5)
 
-# Compose incubation + reporting into a single delay by convolving PMFs.
-combined_delay = discretise(incubation_period) + discretise(reporting_delay; max = 10)
+# Compose incubation + reporting into a single delay. The incubation period
+# keeps its uncertain parameters, which the model samples.
+combined_delay = incubation_period + discretise(reporting_delay; max = 10)
 
 # ## 3. Run estimate_infections
 #

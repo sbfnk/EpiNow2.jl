@@ -94,7 +94,7 @@ function estimate_secondary(
     n_total = length(sec_data.primary)
     n_obs = n_total - burn_in
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
 
     verbose && @info "Estimating secondary observations..." type = secondary.type n_obs
 
@@ -185,7 +185,7 @@ function simulate_secondary(
     dates = Date.(sorted.date)
     prim = Int.(sorted.primary)
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
     scaled = frac .* Float64.(prim)
     conv = convolve(scaled, delay_pmf)
     expected = calculate_secondary(
@@ -256,7 +256,7 @@ function forecast_secondary(
     frac_samples = sec_params[:frac]
     n_samples = length(frac_samples)
 
-    delay_pmf = discretise(delays.dist).pmf
+    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
 
     # Get primary forecast samples
     primary_samples = get_samples(inf_result; variable = :reports)

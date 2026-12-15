@@ -402,8 +402,8 @@ function simulate_infections(
     R_vals = Float64.(sorted.R)
     n = length(dates)
 
-    gt_pmf = _drop_zero_delay(discretise(generation_time.dist).pmf)
-    delay_pmf = discretise(delays.dist).pmf
+    gt_pmf = _drop_zero_delay(_discretise_at_prior_means(generation_time.dist).pmf)
+    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
     gt_len = length(gt_pmf)
 
     # Seeding
@@ -508,8 +508,8 @@ function forecast_infections(
     R_vals = Float64.(sorted_R.R)
     n_forecast = length(forecast_dates)
 
-    gt_pmf = _drop_zero_delay(discretise(generation_time.dist).pmf)
-    delay_pmf = discretise(delays.dist).pmf
+    gt_pmf = _drop_zero_delay(_discretise_at_prior_means(generation_time.dist).pmf)
+    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
     gt_len = length(gt_pmf)
 
     # Get the last infections from each posterior sample to seed the forecast
