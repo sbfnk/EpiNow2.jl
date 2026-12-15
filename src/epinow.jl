@@ -6,9 +6,9 @@
                         verbose)
 
 Estimate infections, the time-varying reproduction number and the growth
-rate from reported cases, using a renewal equation with delays from
-infection to report, an observation model and an approximate Gaussian
-process prior.
+rate from reported cases, using a renewal equation (or back-calculation)
+with delays from infection to report, an observation model and an
+approximate Gaussian process prior.
 
 # Arguments
 - `data`: a `DataFrame` with `:date` and `:confirm` columns. Optional columns

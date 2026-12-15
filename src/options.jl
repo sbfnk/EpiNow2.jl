@@ -478,8 +478,7 @@ Time-varying reproduction number options.
   distribution with mean 1 and standard deviation 1.
 - `use_rt`: should Rt be used to generate infections and hence reported
   cases (default `true`)? `false` selects back-calculation (see
-  [`backcalc_opts`](@ref)), which is not available yet and throws an error
-  until it matches R EpiNow2.
+  [`backcalc_opts`](@ref)).
 - `rw`: step size of a random walk on Rt in days; 0 (default) means no random
   walk, 7 a weekly random walk. The random walk is combined with the Gaussian
   process unless `gp = nothing` is passed to the estimation function, as in
@@ -637,18 +636,15 @@ end
     backcalc_opts(; prior = bc_infections, prior_window = 14, rt_window = 1)
 
 Back-calculation options, used when infections are deconvolved without an
-Rt model (`rt_opts(use_rt = false)`). Back-calculation is not available yet:
-fitting with `use_rt = false` throws an error until it matches R EpiNow2.
+Rt model (`rt_opts(use_rt = false)`).
 
 # Keyword Arguments
 - `prior`: the prior used when deconvolving, a [`BackcalcPrior`](@ref):
   `bc_infections` (default), `bc_none` or `bc_growth_rate`.
 - `prior_window`: the centred smoothing window, in days, for the
-  delay-shifted reports used as a prior (default 14). Kept for parity with
-  R; the Julia model does not yet smooth the prior.
+  delay-shifted reports used as a prior (default 14).
 - `rt_window`: the size of the centred rolling average used when
-  calculating Rt from the back-calculated infections (default 1). Kept for
-  parity with R; the Julia model does not yet apply it.
+  calculating Rt from the back-calculated infections (default 1).
 
 # Returns
 A `BackcalcOpts` object.
