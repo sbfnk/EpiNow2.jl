@@ -81,7 +81,7 @@ delay = incubation_period + reporting_delay
 est = estimate_infections(
     rename(df[!, [:date, :cases]], :cases => :confirm);
     generation_time = gt_opts(generation_time),
-    delays = delay_opts(discretise(delay)),
+    delays = delay_opts(delay),
     forecast = forecast_opts(horizon = 14),
     inference = inference_opts(samples = 250, warmup = 250, chains = 1),
     verbose = false

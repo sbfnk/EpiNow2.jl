@@ -536,7 +536,7 @@ end
     @test dimension(small) <= EpiNow2._MAX_CHUNKSIZE
     @test chunksize(small) == dimension(small)
 
-    large = assemble(gp_opts(basis_prop = 1.0))
+    large = assemble(gp_opts(basis_prop = 2.0))
     n = dimension(large)
     @test n > EpiNow2._MAX_CHUNKSIZE
     @test chunksize(large) <= EpiNow2._MAX_CHUNKSIZE
@@ -575,4 +575,34 @@ end
         isfinite(dynamicppl.getlogjoint(varinfo))
     end
     @test all(finite)
+end
+
+@testitem "initial values follow R's create_initial_conditions" setup = [TestSetup] begin
+    using Statistics
+    using EpiNow2.Turing: @varname, VarName
+    uncertain = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.6, 0.2), truncated(Normal(0.5, 0.1); lower = 0.01)], 14.0
+    )
+    model = EpiNow2.assemble_model(
+        EpiNow2.EpiData(_test_data());
+        generation_time = gt_opts(uncertain), delays = delay_opts(uncertain),
+        truncation = trunc_opts(uncertain), rt = rt_opts(rw = 7),
+        backcalc = EpiNow2.backcalc_opts(), gp = gp_opts(), obs = obs_opts(),
+        forecast = forecast_opts()
+    ).model
+    Random.seed!(1)
+    draws = [EpiNow2._initial_params(model).params for _ in 1:200]
+    @test std(reduce(vcat, [d[@varname(gp_z)] for d in draws])) ≈ 0.1 rtol = 0.1
+    @test std(reduce(vcat, [d[@varname(bp_effects)] for d in draws])) ≈ 0.1 rtol = 0.1
+    @test all(d -> d[@varname(bp_sd)] >= 0, draws)
+    @test all(d -> d[@varname(week_effect)] == fill(1 / 7, 7), draws)
+    @test std([d[@varname(log_initial_infections)] for d in draws]) ≈ 1 rtol = 0.15
+    # Delay parameters start near their prior means, within their bounds.
+    for key in (:gt_params, :delay_params)
+        meanlogs = [d[VarName{key}()][1][1] for d in draws]
+        @test mean(meanlogs) ≈ 1.6 atol = 0.01
+        @test std(meanlogs) ≈ 0.02 rtol = 0.2
+    end
+    @test all(d -> d[@varname(trunc_params)][2] >= 0.01, draws)
 end
