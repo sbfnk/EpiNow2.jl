@@ -78,7 +78,7 @@ end
         @test isapprox(ForwardDiff.jacobian(pmf, pars), finite_difference; rtol = 1.0e-4, atol = 1.0e-6)
         @test isapprox(
             EpiNow2.ReverseDiff.jacobian(pmf, pars),
-            EpiNow2.ReverseDiff.jacobian(reference_pmf, pars); atol = 1.0e-6
+            EpiNow2.ReverseDiff.jacobian(reference_pmf, pars); atol = 1.0e-10
         )
     end
 end
