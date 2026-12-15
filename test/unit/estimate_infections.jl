@@ -393,7 +393,7 @@ end
         EpiNow2.discretise_ad(LogNormal(1.6, 0.5), 14), reporting.pmf
     )
     @test assembled.metadata.delay_pmf ≈ expected
-    @test length(assembled.metadata.delay_pmf) == 15 + 8 - 1
+    @test length(assembled.metadata.delay_pmf) == 14 + 7 - 1
 end
 
 @testitem "future = estimate holds Rt from before the end of the data" setup = [TestSetup] begin
@@ -465,8 +465,8 @@ end
         obs = obs_opts(), forecast = forecast_opts()
     ).metadata.seeding_time
     # max(round(sum of delay means), maximum generation time, 1)
-    @test seeding(Dirac(0.0)) == 10
-    @test seeding(LogNormal(1.6, 0.5)) == 10
+    @test seeding(Dirac(0.0)) == 9
+    @test seeding(LogNormal(1.6, 0.5)) == 9
     @test seeding(LogNormal(2.5, 0.5)) == round(Int, exp(2.5 + 0.5^2 / 2))
     @test seeding(LogNormal(1.6, 0.5) + LogNormal(1.6, 0.5)) ==
         round(Int, 2 * exp(1.6 + 0.5^2 / 2))

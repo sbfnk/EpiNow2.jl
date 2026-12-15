@@ -37,7 +37,8 @@ model.
   `Distribution`, e.g. `(μ, σ) -> LogNormal(μ, σ)`.
 - `param_priors`: prior distributions on the parameters, in the order
   `constructor` takes them.
-- `max`: maximum delay in days used when discretising.
+- `max`: number of delays covered when discretising (delays `0` to
+  `max - 1`).
 
 # Examples
 
@@ -128,7 +129,7 @@ function _show_tree(io::IO, d::UncertainDistribution; indent = 0)
     mean_params = [mean(p) for p in d.param_priors]
     example = d.constructor(mean_params...)
 
-    println(io, "$(prefix)- $(_dist_family(example)) distribution (max: $(Int(d.max))):")
+    println(io, "$(prefix)- $(_dist_family(example)) distribution (max: $(Int(d.max) - 1)):")
     for (name, prior) in zip(_param_names(example), d.param_priors)
         println(io, "$(prefix)  $(name):")
         prior_inner = prior isa Truncated ? prior.untruncated : prior
@@ -159,7 +160,7 @@ end
 function Base.show(io::IO, d::UncertainDistribution)
     mean_params = [mean(p) for p in d.param_priors]
     example = d.constructor(mean_params...)
-    return print(io, "Uncertain $(_dist_family(example))(max=$(Int(d.max)))")
+    return print(io, "Uncertain $(_dist_family(example))(max=$(Int(d.max) - 1))")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", d::UncertainDistribution)
@@ -213,8 +214,8 @@ The PMF is 0-indexed: `pmf[1]` = P(delay = 0), `pmf[2]` = P(delay = 1), etc.
 - `d`: the delay distribution to discretise.
 
 # Keyword Arguments
-- `max`: maximum delay in days. If `nothing` (default), it is the
-  `1 - cdf_cutoff` quantile of `d`, rounded up.
+- `max`: number of delays covered (delays 0 to `max - 1`). If `nothing`
+  (default), it is the `1 - cdf_cutoff` quantile of `d`, rounded up.
 - `cdf_cutoff`: tail probability dropped when `max` is not given (default
   0.001).
 
@@ -237,7 +238,8 @@ function discretise(
     max_val = if !isnothing(max)
         max
     else
-        Int(ceil(quantile(d, 1.0 - cdf_cutoff)))
+        # `max_val` counts delays, including the one at the quantile
+        Int(ceil(quantile(d, 1.0 - cdf_cutoff))) + 1
     end
 
     pmf = discretise_ad(d, max_val)
@@ -343,7 +345,7 @@ end
 """
     discretise_ad(d::Distribution, max_val::Int)
 
-Discretise a continuous distribution into a PMF over delays `0:max_val`
+Discretise a continuous distribution into a PMF over delays `0:(max_val - 1)`
 using double interval censoring, normalised to sum to one. AD-compatible
 for use inside Turing `@model` functions.
 
@@ -351,7 +353,7 @@ Gamma and lognormal delays have closed-form methods. Other distributions
 go through CensoredDistributions.jl.
 """
 function discretise_ad(d::Distribution, max_val::Int)
-    # Truncating at `max_val + 1` and renormalising is the same as dividing
+    # Truncating at `max_val` and renormalising is the same as dividing
     # by the sum of the PMF, so the primary-censored CDF is used directly:
     # a truncated distribution would recompute its normalising constant at
     # every boundary. Adjacent delay intervals share a boundary, so the CDF
@@ -359,10 +361,10 @@ function discretise_ad(d::Distribution, max_val::Int)
     pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
     lo, hi = minimum(pc), maximum(pc)
     T = promote_type(Distributions.partype(d), Float64)
-    cdfs = map(0:(max_val + 1)) do k
+    cdfs = map(0:max_val) do k
         k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
     end
-    pmf = map(0:max_val) do k
+    pmf = map(0:(max_val - 1)) do k
         p = cdfs[k + 2] - cdfs[k + 1]
         p > 0 ? p : zero(p)
     end
@@ -371,12 +373,12 @@ end
 
 # With a Uniform(0, 1) primary event, the primary-censored CDF of a delay
 # with CDF F is H(x) - H(x - 1), where H(t) = ∫₀ᵗ F = t F(t) - E[D; D ≤ t].
-# The PMF over 0:max_val is then the second difference of H at the integers.
+# The PMF over 0:(max_val - 1) is then the second difference of H at the integers.
 # For gamma and lognormal delays H has a closed form that ForwardDiff can
 # differentiate through, at a fraction of the cost of the generic method.
 function _pmf_from_integrated_cdf(H, max_val::Int)
-    Hs = map(H, 0:(max_val + 1))
-    pmf = map(0:max_val) do j
+    Hs = map(H, 0:max_val)
+    pmf = map(0:(max_val - 1)) do j
         before = j == 0 ? zero(eltype(Hs)) : Hs[j]
         p = Hs[j + 2] - 2 * Hs[j + 1] + before
         p > 0 ? p : zero(p)
