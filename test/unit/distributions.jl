@@ -263,6 +263,42 @@ end
     @test occursin("lognormal", shown)
 end
 
+@testitem "discretise and discretise_ad match the exact gamma PMF at large shapes" setup = [TestSetup] begin
+    function gamma_pmf(a, θ, max)
+        G(s) = s <= 0 ? 0.0 : s * cdf(Gamma(a, θ), s) - a * θ * cdf(Gamma(a + 1, θ), s)
+        Fpc(t) = G(t) - G(t - 1)
+        p = [Fpc(k + 1) - Fpc(k) for k in 0:max]
+        return p ./ sum(p)
+    end
+
+    for (a, θ, max) in [(40, 0.25, 14), (8, 0.5, 30), (100, 0.1, 20), (2, 2.0, 30), (0.5, 3.0, 30)]
+        ref = gamma_pmf(a, θ, max)
+
+        pmf = discretise(Gamma(a, θ); max = max).pmf
+        @test all(pmf .>= 0)
+        @test sum(pmf) ≈ 1.0
+        @test pmf ≈ ref[1:length(pmf)] atol = 1.0e-8
+
+        pmf_ad = EpiNow2.discretise_ad(Gamma(a, θ), max)
+        @test all(pmf_ad .>= 0)
+        @test sum(pmf_ad) ≈ 1.0
+        @test pmf_ad ≈ ref atol = 1.0e-8
+    end
+end
+
+@testitem "discretise_ad handles gamma shapes below one" setup = [TestSetup] begin
+    using ForwardDiff
+
+    pmf(x) = EpiNow2.discretise_ad(Gamma(x[1], x[2]), 14)
+    for pars in ([0.01, 2.0], [0.05, 0.5], [0.5, 3.0])
+        p = pmf(pars)
+        @test all(isfinite, p)
+        @test all(p .>= 0)
+        @test sum(p) ≈ 1.0
+        @test all(isfinite, ForwardDiff.jacobian(pmf, pars))
+    end
+end
+
 @testitem "a composite delay with an uncertain component can be plotted" setup = [TestSetup] begin
     using CairoMakie
     inc = UncertainDistribution(
