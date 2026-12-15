@@ -85,8 +85,8 @@ end
 
 @testitem "closed-form discretisation matches quadrature across parameters" setup = [TestSetup] begin
     # Primary-censored PMF by the midpoint rule over the primary window, an
-    # independent check that also covers gamma shapes the confluent
-    # hypergeometric method cannot evaluate.
+    # independent check that also covers gamma shapes outside the range of the
+    # confluent hypergeometric method.
     function quadrature_pmf(d, max_delay; n = 20_000)
         u = ((1:n) .- 0.5) ./ n
         F(x) = sum(cdf(d, x - v) for v in u) / n
@@ -100,7 +100,7 @@ end
         @test maximum(abs.(EpiNow2.discretise_ad(d, 14) .- quadrature_pmf(d, 14))) < 1.0e-6
     end
 
-    # `discretise` takes the same route, and drops trailing zeros.
+    # `discretise` takes the same route but drops trailing zeros.
     for d in (Gamma(8.0, 0.5), Gamma(20.0, 0.5), Gamma(40.0, 0.25), Gamma(200.0, 0.05))
         pmf = discretise(d; max = 30).pmf
         @test maximum(abs.(pmf .- quadrature_pmf(d, 30)[eachindex(pmf)])) < 1.0e-6
