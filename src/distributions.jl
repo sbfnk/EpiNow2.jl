@@ -340,43 +340,6 @@ end
 
 # ── AD-safe discretisation ───────────────────────────────────────────────
 
-# Primary-censored CDF (uniform primary event of width one) at 0:n.
-function _primary_censored_cdfs(d::Distribution, n::Int)
-    pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
-    lo, hi = minimum(pc), maximum(pc)
-    T = promote_type(Distributions.partype(d), Float64)
-    return map(0:n) do k
-        k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
-    end
-end
-
-# At large shapes the closed form in CensoredDistributions subtracts two nearly
-# equal terms and its gamma CDF loses accuracy, which gives negative or zero
-# PMF values. Integrating the density over each day avoids both problems and
-# works with ForwardDiff. The primary-censored CDF at `t` is the mass below
-# `t - 1` plus the mass in `(t - 1, t)` weighted by `t - u`.
-function _primary_censored_cdfs(d::Gamma, n::Int)
-    T = promote_type(Distributions.partype(d), Float64)
-    mass = zeros(T, n)
-    weighted = zeros(T, n)
-    a, θ = Distributions.shape(d), Distributions.scale(d)
-    for j in 0:(n - 1)
-        if j == 0 && a < 1
-            # The density is unbounded at zero and overflows at the tiny
-            # points the quadrature probes. With u = s^(1 / a) the integrand
-            # is a smooth function of s.
-            h(u) = exp(-u / θ - loggamma(a) - a * log(θ)) / a
-            mass[1] = first(quadgk(s -> h(s^(1 / a)), 0, 1))
-            weighted[1] = first(quadgk(s -> h(s^(1 / a)) * (1 - s^(1 / a)), 0, 1))
-        else
-            mass[j + 1] = first(quadgk(u -> pdf(d, u), j, j + 1))
-            weighted[j + 1] = first(quadgk(u -> pdf(d, u) * (j + 1 - u), j, j + 1))
-        end
-    end
-    below = cumsum(mass)
-    return [zero(T); [weighted[t] + (t > 1 ? below[t - 1] : zero(T)) for t in 1:n]]
-end
-
 """
     discretise_ad(d::Distribution, max_val::Int)
 
@@ -393,7 +356,12 @@ function discretise_ad(d::Distribution, max_val::Int)
     # a truncated distribution would recompute its normalising constant at
     # every boundary. Adjacent delay intervals share a boundary, so the CDF
     # is evaluated once per boundary rather than twice per delay.
-    cdfs = _primary_censored_cdfs(d, max_val + 1)
+    pc = CensoredDistributions.primary_censored(d, Distributions.Uniform(0, 1))
+    lo, hi = minimum(pc), maximum(pc)
+    T = promote_type(Distributions.partype(d), Float64)
+    cdfs = map(0:(max_val + 1)) do k
+        k <= lo ? zero(T) : k >= hi ? one(T) : T(cdf(pc, k))
+    end
     pmf = map(0:max_val) do k
         p = cdfs[k + 2] - cdfs[k + 1]
         p > 0 ? p : zero(p)
