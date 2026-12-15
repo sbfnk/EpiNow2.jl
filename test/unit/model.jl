@@ -93,7 +93,7 @@ end
     gp_design, bp_design = randn(n_R, n_gp), randn(n_R, n_bp)
     cases = rand(0:200, n)
     cases[5] = 0
-    # Every input depends on the parameters, so each gets partials.
+    # Every input depends on the parameters, so all have partials.
     function inputs(x)
         offset = 0
         take(k) = (offset += k; x[(offset - k + 1):offset])
@@ -115,8 +115,8 @@ end
     @test fused(x) ≈ composed(x)
     @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
 
-    # Inputs without partials, as with a fixed delay or no truncation, and
-    # no breakpoints.
+    # Inputs without partials (a fixed delay or no truncation) and no
+    # breakpoints.
     log_R, initial, gt, delay, multiplier, φ = inputs(x)
     scaled(f) = y -> f(
         EpiNow2.LogLinearRt(y[1], log_R.gp, nothing, n_R),
