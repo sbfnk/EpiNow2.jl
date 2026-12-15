@@ -97,3 +97,76 @@ end
     @test result isa EpiNow2.EstimateSecondaryResult
     @test nrow(result.predictions) > 0
 end
+
+@testitem "estimate_secondary samples uncertain delay parameters" setup = [TestSetup] begin
+    Random.seed!(42)
+
+    n_days = 40
+    dates = Date(2024, 1, 1):Day(1):(Date(2024, 1, 1) + Day(n_days - 1))
+    cases = round.(Int, 100 .* exp.(0.03 .* (1:n_days)))
+    deaths = [max(1, round(Int, 0.02 * cases[max(1, i - 5)])) for i in 1:n_days]
+    data = DataFrame(date = collect(dates), primary = cases, secondary = deaths)
+
+    uncertain = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.5, 0.3), truncated(Normal(0.5, 0.1); lower = 0.0)],
+        14.0
+    )
+    result = estimate_secondary(
+        data;
+        delays = delay_opts(uncertain),
+        obs = obs_opts(week_effect = false),
+        inference = inference_opts(
+            samples = 100, warmup = 100, chains = 1, progress = false
+        ),
+        burn_in = 10,
+        verbose = false
+    )
+
+    sampled = string.(EpiNow2.FlexiChains.parameters(result.fit.chain))
+    @test "delay_params" in sampled
+    @test nrow(result.predictions) > 0
+end
+
+@testitem "forecast_secondary accepts a fitted uncertain delay" setup = [TestSetup] begin
+    Random.seed!(42)
+    cases = example_confirmed()[1:30, :]
+    deaths = [round(Int, 0.1 * cases.confirm[max(1, t - 3)]) for t in 1:30]
+    data = DataFrame(date = cases.date, primary = cases.confirm, secondary = deaths)
+    uncertain = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.5, 0.3), truncated(Normal(0.5, 0.1); lower = 0.0)],
+        14.0
+    )
+    inference = inference_opts(samples = 50, warmup = 50, chains = 1, progress = false)
+    sec = estimate_secondary(
+        data; delays = delay_opts(uncertain),
+        obs = obs_opts(week_effect = false), burn_in = 7, inference, verbose = false
+    )
+    inf = estimate_infections(
+        cases;
+        generation_time = gt_opts(example_generation_time()),
+        delays = delay_opts(example_reporting_delay()),
+        inference, verbose = false
+    )
+    @test nrow(forecast_secondary(sec, inf; delays = delay_opts(uncertain))) > 0
+end
+
+@testitem "simulate functions refuse uncertain delays" setup = [TestSetup] begin
+    uncertain = UncertainDistribution(
+        (μ, σ) -> LogNormal(μ, σ),
+        [Normal(1.5, 0.3), truncated(Normal(0.5, 0.1); lower = 0.0)],
+        14.0
+    )
+    primary = rename(example_confirmed(), :confirm => :primary)
+    @test_throws ArgumentError simulate_secondary(
+        primary; delays = delay_opts(uncertain)
+    )
+    R = DataFrame(date = Date(2024, 1, 1) .+ Day.(0:9), R = fill(1.0, 10))
+    @test_throws ArgumentError simulate_infections(
+        R; delays = delay_opts(uncertain)
+    )
+    @test_throws ArgumentError simulate_infections(
+        R; generation_time = gt_opts(uncertain)
+    )
+end

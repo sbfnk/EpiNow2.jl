@@ -362,7 +362,8 @@ the observation model. No inference is done.
 # Keyword Arguments
 - `generation_time`: generation time options from [`gt_opts`](@ref)
   (default: a lognormal with meanlog 1.6 and sdlog 0.5).
-- `delays`: delay options from [`delay_opts`](@ref) (default: no delay).
+- `delays`: delay options from [`delay_opts`](@ref) (default: no delay). The
+  parameters must be fixed.
 - `obs`: observation model options from [`obs_opts`](@ref) (default:
   Poisson). With `negbin`, the overdispersion `phi` is fixed at 5.
 - `initial_infections`: number of infections on the last seeding day
@@ -402,8 +403,10 @@ function simulate_infections(
     R_vals = Float64.(sorted.R)
     n = length(dates)
 
-    gt_pmf = _drop_zero_delay(_discretise_at_prior_means(generation_time.dist).pmf)
-    delay_pmf = _discretise_at_prior_means(delays.dist).pmf
+    gt_pmf = _drop_zero_delay(
+        discretise(_require_fixed(generation_time.dist, "`generation_time`")).pmf
+    )
+    delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
     gt_len = length(gt_pmf)
 
     # Seeding
@@ -471,8 +474,9 @@ added.
 # Keyword Arguments
 - `generation_time`: generation time options from [`gt_opts`](@ref)
   (default: a lognormal with meanlog 1.6 and sdlog 0.5). Use the options the
-  model was fitted with.
+  model was fitted with. Uncertain parameters take their prior means.
 - `delays`: delay options from [`delay_opts`](@ref) (default: no delay).
+  Uncertain parameters take their prior means.
 - `CrIs`: credible intervals to summarise (default `[0.2, 0.5, 0.9]`).
 
 # Returns
