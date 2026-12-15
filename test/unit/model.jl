@@ -93,7 +93,7 @@ end
     gp_design, bp_design = randn(n_R, n_gp), randn(n_R, n_bp)
     cases = rand(0:200, n)
     cases[5] = 0
-    # Every input depends on the parameters, so each gets partials.
+    # Every input depends on the parameters, so all have partials.
     function inputs(x)
         offset = 0
         take(k) = (offset += k; x[(offset - k + 1):offset])
@@ -115,8 +115,8 @@ end
     @test fused(x) ≈ composed(x)
     @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
 
-    # Inputs without partials, as with a fixed delay or no truncation, and
-    # no breakpoints.
+    # Inputs without partials (a fixed delay or no truncation) and no
+    # breakpoints.
     log_R, initial, gt, delay, multiplier, φ = inputs(x)
     scaled(f) = y -> f(
         EpiNow2.LogLinearRt(y[1], log_R.gp, nothing, n_R),
@@ -213,6 +213,57 @@ end
     y2 = [0.3, 1.7, 0.4, 2.0]
     @test ForwardDiff.jacobian(f, y2, cfg) ≈ ForwardDiff.jacobian(reference, y2)
     @test calls[] == 2
+end
+
+@testitem "ReverseDiff and ForwardDiff gradients of the model log density agree" setup = [TestSetup] begin
+    using EpiNow2: CSV
+    using ADTypes
+    DPPL = EpiNow2.Turing.DynamicPPL
+    LDP = DPPL.LogDensityProblems
+
+    data = CSV.read(
+        joinpath(pkgdir(EpiNow2), "test", "reference", "example_confirmed_full.csv"), DataFrame
+    )
+    data.date = Date.(data.date)
+    model = EpiNow2.assemble_model(
+        EpiNow2.EpiData(first(data, 60));
+        generation_time = gt_opts(discretise(Gamma(3.6, 1.0); max = 14)),
+        delays = delay_opts(discretise(LogNormal(1.62, 0.418); max = 14)),
+        truncation = trunc_opts(), rt = rt_opts(), backcalc = backcalc_opts(),
+        gp = gp_opts(), obs = obs_opts(), forecast = forecast_opts(horizon = 7)
+    ).model
+    ldf(ad) = DPPL.LogDensityFunction(
+        model, DPPL.getlogjoint_internal, DPPL.LinkAll(); adtype = ad
+    )
+    forward, reverse_ = ldf(AutoForwardDiff()), ldf(AutoReverseDiff())
+    D = LDP.dimension(forward)
+
+    rng = Xoshiro(1)
+    compared = Ref(0)
+    for _ in 1:20
+        θ = 0.3 .* randn(rng, D)
+        lp, g_forward = LDP.logdensity_and_gradient(forward, θ)
+        isfinite(lp) && all(isfinite, g_forward) || continue
+        g_reverse = LDP.logdensity_and_gradient(reverse_, θ)[2]
+        @test maximum(abs.(g_forward .- g_reverse) ./ (1 .+ abs.(g_forward))) < 1.0e-6
+        compared[] += 1
+    end
+    @test compared[] >= 10
+end
+
+@testitem "negative binomial log-PMF has the analytic gradient under ReverseDiff at very large means" setup = [TestSetup] begin
+    using EpiNow2: ReverseDiff
+    using ForwardDiff
+    for μ in (1.0e3, 1.0e100, 1.0e170), (y, φ) in ((0, 5.0), (7, 0.3), (50, 20.0))
+        f(x) = EpiNow2._negbin2_logpmf(y, x[1], x[2])
+        g_reverse = ReverseDiff.gradient(f, [μ, φ])
+        g_forward = ForwardDiff.gradient(f, [μ, φ])
+        # d/dμ = y/μ - (y + φ)/(μ + φ)
+        # The gradient is tiny at large μ. Use a relative tolerance, because an
+        # absolute one would pass a zero gradient.
+        @test g_reverse[1] ≈ y / μ - (y + φ) / (μ + φ) rtol = 1.0e-6 atol = 0
+        @test g_reverse ≈ g_forward rtol = 1.0e-6 atol = 0
+    end
 end
 
 @testitem "the negative binomial likelihood keeps its gradient at very large means" setup = [TestSetup] begin
