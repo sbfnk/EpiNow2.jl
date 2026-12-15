@@ -481,8 +481,8 @@ function _gamma_p(a, z)
 end
 
 # At an integer `a` a coefficient of the continued fraction is exactly zero
-# and the value stops changing while the derivative in `a` has not. The
-# partials must therefore converge as well.
+# and the value stops changing while the derivative in `a` has not, so the
+# partials have to settle as well.
 _lentz_converged(delta::Real, h::Real) = abs(delta - 1) < 1.0e-16
 function _lentz_converged(delta::ForwardDiff.Dual, h::ForwardDiff.Dual)
     hv = ForwardDiff.value(h)
