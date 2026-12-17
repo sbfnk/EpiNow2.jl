@@ -1,40 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440" role="img" aria-label="EpiNow2.jl logo">
   <title>EpiNow2.jl logo</title>
-  <desc>Echoes the EpiNow2 R package hex: reported cases as grey bars, an estimated past in emerald, a nowcast in sky blue and a widening forecast in violet. Dark-mode variant, see logo.svg.</desc>
-  <polygon points="200,30 364.5,125 364.5,315 200,410 35.5,315 35.5,125" fill="none" stroke="#a78bfa" stroke-width="5" stroke-linejoin="round" opacity="0.8"/>
+  <desc>Reported cases as grey bars with an estimated past, a nowcast and a forecast fan, echoing the EpiNow2 R package hex. Dark-mode variant.</desc>
+  <polygon points="200,30 364.5,125 364.5,315 200,410 35.5,315 35.5,125" fill="none" stroke="#71809a" stroke-width="3" stroke-linejoin="round" opacity="0.7"/>
 
   <!-- Reported cases -->
   <g fill="#cbd5e1" opacity="0.55">
-    <rect x="62.0" y="319.0" width="11" height="11.0" rx="2"/>
-    <rect x="77.4" y="314.6" width="11" height="15.4" rx="2"/>
-    <rect x="92.8" y="308.0" width="11" height="22.0" rx="2"/>
-    <rect x="108.2" y="297.0" width="11" height="33.0" rx="2"/>
-    <rect x="123.6" y="283.8" width="11" height="46.2" rx="2"/>
-    <rect x="139.0" y="266.2" width="11" height="63.8" rx="2"/>
-    <rect x="154.4" y="250.8" width="11" height="79.2" rx="2"/>
-    <rect x="169.8" y="235.4" width="11" height="94.6" rx="2"/>
-    <rect x="185.2" y="222.2" width="11" height="107.8" rx="2"/>
-    <rect x="200.6" y="215.6" width="11" height="114.4" rx="2"/>
-    <rect x="216.0" y="213.4" width="11" height="116.6" rx="2"/>
-    <rect x="231.4" y="217.8" width="11" height="112.2" rx="2"/>
-    <rect x="246.8" y="224.4" width="11" height="105.6" rx="2"/>
-    <rect x="262.2" y="233.2" width="11" height="96.8" rx="2"/>
-    <rect x="277.6" y="242.0" width="11" height="88.0" rx="2"/>
-    <rect x="293.0" y="253.0" width="11" height="77.0" rx="2"/>
-    <rect x="308.4" y="264.0" width="11" height="66.0" rx="2"/>
-    <rect x="323.8" y="275.0" width="11" height="55.0" rx="2"/>
+    <rect x="64.0" y="278.5" width="11" height="11.5" rx="2"/>
+    <rect x="79.4" y="273.9" width="11" height="16.1" rx="2"/>
+    <rect x="94.8" y="267.0" width="11" height="23.0" rx="2"/>
+    <rect x="110.2" y="255.5" width="11" height="34.5" rx="2"/>
+    <rect x="125.6" y="241.7" width="11" height="48.3" rx="2"/>
+    <rect x="141.0" y="223.3" width="11" height="66.7" rx="2"/>
+    <rect x="156.4" y="207.2" width="11" height="82.8" rx="2"/>
+    <rect x="171.8" y="191.1" width="11" height="98.9" rx="2"/>
+    <rect x="187.2" y="177.3" width="11" height="112.7" rx="2"/>
+    <rect x="202.6" y="170.4" width="11" height="119.6" rx="2"/>
+    <rect x="218.0" y="168.1" width="11" height="121.9" rx="2"/>
+    <rect x="233.4" y="172.7" width="11" height="117.3" rx="2"/>
+    <rect x="248.8" y="179.6" width="11" height="110.4" rx="2"/>
+    <rect x="264.2" y="188.8" width="11" height="101.2" rx="2"/>
+    <rect x="279.6" y="198.0" width="11" height="92.0" rx="2"/>
+    <rect x="295.0" y="209.5" width="11" height="80.5" rx="2"/>
+    <rect x="310.4" y="221.0" width="11" height="69.0" rx="2"/>
+    <rect x="325.8" y="232.5" width="11" height="57.5" rx="2"/>
   </g>
 
-  <!-- Estimated past: emerald fan -->
-  <path d="M 56,290 C 80,250 100,215 125,205 L 125,245 C 100,255 80,285 56,320 Z" fill="#10b981" opacity="0.35"/>
-  <path d="M 56,305 C 80,268 100,232 125,224" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round"/>
-  <!-- Nowcast: sky-blue fan -->
-  <path d="M 125,205 C 160,195 200,200 245,230 L 245,285 C 200,255 160,245 125,245 Z" fill="#0ea5e9" opacity="0.35"/>
-  <path d="M 125,224 C 160,218 200,228 245,258" fill="none" stroke="#0ea5e9" stroke-width="4" stroke-linecap="round"/>
-  <!-- Forecast: violet fan widening to the right -->
-  <path d="M 245,258 C 275,270 305,285 340,300 L 340,215 C 305,225 275,235 245,230 Z" fill="#8b5cf6" opacity="0.3"/>
-  <path d="M 245,258 C 275,265 305,275 340,262" fill="none" stroke="#8b5cf6" stroke-width="4" stroke-linecap="round"/>
+  <!-- Estimated past, nowcast and forecast fans -->
+  <path d="M 58,255 C 80,215 100,180 125,170 L 125,210 C 100,220 80,250 58,285 Z" fill="#10b981" opacity="0.35"/>
+  <path d="M 58,270 C 80,233 100,197 125,189" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 125,170 C 160,160 200,165 245,195 L 245,250 C 200,220 160,210 125,210 Z" fill="#0ea5e9" opacity="0.35"/>
+  <path d="M 125,189 C 160,183 200,193 245,223" fill="none" stroke="#0ea5e9" stroke-width="4" stroke-linecap="round"/>
+  <path d="M 245,223 C 275,235 305,250 340,265 L 340,180 C 305,190 275,200 245,195 Z" fill="#8b5cf6" opacity="0.3"/>
+  <path d="M 245,223 C 275,230 305,240 340,227" fill="none" stroke="#8b5cf6" stroke-width="4" stroke-linecap="round"/>
 
-  <text x="200" y="120" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="600" fill="#e2e8f0" text-anchor="middle">EpiNow2</text>
-  <text x="200" y="352" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="400" fill="#cbd5e1" text-anchor="middle">.jl</text>
+  <text x="200" y="335" font-family="system-ui, -apple-system, sans-serif" font-size="24" font-weight="600" fill="#e2e8f0" text-anchor="middle">EpiNow2</text>
+  <text x="200" y="360" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="400" fill="#cbd5e1" text-anchor="middle">.jl</text>
 </svg>
