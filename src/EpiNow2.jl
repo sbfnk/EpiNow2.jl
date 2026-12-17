@@ -24,7 +24,8 @@ summary(result)
 """
 module EpiNow2
 
-using ComposableRecurrences: ComposableRecurrences, Convolution, Depletion, Pressure, Recurrence
+using ComposableRecurrences: ComposableRecurrences, Convolution, Depletion, Pressure, Recurrence,
+    growth, growth_gain
 using ADTypes: ADTypes, AutoForwardDiff, AutoMooncake, AutoReverseDiff
 using CSV: CSV
 using ComposableRecurrences: Convolution, window_sums

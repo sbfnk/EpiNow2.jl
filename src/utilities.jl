@@ -19,7 +19,7 @@ using EpiNow2
 growth_to_R(0.1, [0.2, 0.5, 0.3])
 ```
 """
-growth_to_R(r, gt_pmf) = 1.0 / _neg_mgf(r, gt_pmf)
+growth_to_R(r, gt_pmf) = growth_gain(Recurrence(gt_pmf), r)
 
 """
     convert_to_logmean(mean, sd)

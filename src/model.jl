@@ -1226,41 +1226,20 @@ function _drop_zero_delay(pmf::AbstractVector)
     return stripped ./ sum(stripped)
 end
 
-# R_to_growth and supporting functions adapted from EpiAware.jl
-# (CDCgov/Rt-without-renewal), licensed under Apache License 2.0.
-# See: https://github.com/CDCgov/Rt-without-renewal
-
 """
-    _neg_mgf(r, w)
-
-Negative moment generating function of the generation interval: Σ w[i] * exp(-r*i).
-"""
-_neg_mgf(r, w) = sum(w[i] * exp(-r * i) for i in eachindex(w))
-
-"""
-    _dneg_mgf_dr(r, w)
-
-Derivative of the negative MGF w.r.t. r.
-"""
-_dneg_mgf_dr(r, w) = -sum(w[i] * i * exp(-r * i) for i in eachindex(w))
-
-"""
-    R_to_growth(R, gt_pmf; newton_steps = 2)
+    R_to_growth(R, gt_pmf)
 
 Convert a reproduction number to an exponential growth rate by solving
 `M(-r) = 1 / R`, where `M` is the moment generating function of the
 generation time. The inverse of [`growth_to_R`](@ref).
 
-A fixed number of Newton steps from a small-growth-rate approximation keeps
-the calculation differentiable with automatic differentiation.
+The root is found by ComposableRecurrences' `growth`, which is
+differentiable with automatic differentiation.
 
 # Arguments
 - `R`: the reproduction number.
 - `gt_pmf`: generation time probability mass function, with `gt_pmf[i]` the
   probability of a generation time of `i` days.
-
-# Keyword Arguments
-- `newton_steps`: number of Newton steps (default 2).
 
 # Examples
 
@@ -1269,17 +1248,7 @@ using EpiNow2
 R_to_growth(1.5, [0.2, 0.5, 0.3])
 ```
 """
-function R_to_growth(R, gt_pmf; newton_steps::Int = 2)
-    n = length(gt_pmf)
-    mean_gt = sum(gt_pmf[i] * i for i in 1:n)
-    # Small-r approximation as initial guess
-    r = (R - 1) / (R * mean_gt)
-    # Fixed Newton steps (AD-safe: deterministic loop count)
-    for _ in 1:newton_steps
-        r -= (R * _neg_mgf(r, gt_pmf) - 1) / (R * _dneg_mgf_dr(r, gt_pmf))
-    end
-    return r
-end
+R_to_growth(R, gt_pmf) = growth(Recurrence(gt_pmf), R).rate
 
 # Joint prior of an uncertain distribution's parameters. A tuple of priors
 # keeps their types concrete, so Bijectors builds the transform with a
