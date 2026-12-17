@@ -26,6 +26,7 @@ module EpiNow2
 
 using ADTypes: ADTypes, AutoForwardDiff, AutoMooncake, AutoReverseDiff
 using CSV: CSV
+using ComposableRecurrences: Convolution, window_sums
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     ExponentiallyTilted
 using ComposableRecurrences: Convolution, Recurrence, Transform

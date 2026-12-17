@@ -1070,29 +1070,9 @@ end
 
 # ── Truncation estimation model ──────────────────────────────────────────
 
-"""
-    _truncate_obs(reports, rev_cmf, reconstruct) -> Vector
-
-Apply (or, when `reconstruct`, reverse) right-truncation to the final
-`length(rev_cmf)` entries of `reports`, mirroring EpiNow2's Stan
-`truncate_obs`. `rev_cmf` is the reversed cumulative truncation mass, so the
-most recent entry is scaled by the smallest reporting fraction.
-"""
-function _truncate_obs(reports, rev_cmf, reconstruct::Bool)
-    t = length(reports)
-    trunc_max = length(rev_cmf)
-    joint_max = min(t, trunc_max)
-    first_t = t - joint_max + 1
-    first_trunc = trunc_max - joint_max + 1
-    return [
-        k < first_t ? reports[k] :
-            (
-                reconstruct ? reports[k] / rev_cmf[first_trunc + k - first_t] :
-                reports[k] * rev_cmf[first_trunc + k - first_t]
-            )
-            for k in 1:t
-    ]
-end
+# Share of each of the last `n` days' reports made by the end of the series:
+# the transposed delay convolution of ones, which is 1 beyond the PMF's length.
+_reported_share(pmf, n) = Convolution(pmf)'(ones(n))
 
 """
     truncation_model(obs, obs_dist, trunc, trunc_fixed_pmf, family,
@@ -1131,7 +1111,6 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
         _uncertain_pmf([trunc], [trunc_params], trunc_fixed_pmf)
     end
     max_trunc = length(trunc_pmf) - 1
-    trunc_rev_cmf = reverse(cumsum(trunc_pmf))
 
     if family == negbin
         reporting_overdispersion ~ truncated(dispersion_prior; lower = 0.0)
@@ -1141,16 +1120,14 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
 
     # Reconstruct the most complete (last) snapshot without truncation, then
     # re-apply truncation to map it back onto each earlier snapshot.
-    last_obs = _truncate_obs(obs[:, obs_sets], trunc_rev_cmf, true)
+    last_obs = obs[:, obs_sets] ./ _reported_share(trunc_pmf, n_times)
 
     if likelihood
         for i in 1:(obs_sets - 1)
             end_t = n_times - obs_dist[i]
-            start_t = max(1, end_t - max_trunc)
-            expected = _truncate_obs(
-                last_obs[start_t:end_t], trunc_rev_cmf, false
-            ) .+ sigma
-            for (j, idx) in enumerate(start_t:end_t)
+            days = max(1, end_t - max_trunc):end_t
+            expected = last_obs[days] .* _reported_share(trunc_pmf, length(days)) .+ sigma
+            for (j, idx) in enumerate(days)
                 μ = max(expected[j], 1.0e-6)
                 y = round(Int, obs[idx, i])
                 Turing.@addlogprob! family == negbin ?
@@ -1179,12 +1156,14 @@ function _shifted_cases(confirm, shift::Int, window::Int, horizon::Int)
         zeros(window + shift), Float64.(confirm), fill(NaN, horizon)
     )
     n = length(x)
-    moved = [i + shift <= n ? x[i + shift] : NaN for i in 1:n]
+    moved = vcat(x[(shift + 1):end], fill(NaN, shift))
+    known = .!isnan.(moved)
     ahead = window ÷ 2
-    smoothed = map(1:n) do i
-        vals = filter(!isnan, moved[max(1, i + ahead - window + 1):min(n, i + ahead)])
-        isempty(vals) ? NaN : Statistics.mean(vals)
-    end
+    stops = (1:n) .+ ahead
+    starts = stops .- window .+ 1
+    # Mean of the known values in each window (NaN where there are none)
+    smoothed = window_sums(replace(moved, NaN => 0.0), starts, stops) ./
+        window_sums(Float64.(known), starts, stops)
     present = findall(!isnan, smoothed)
     final = present[max(1, length(present) - window):end]
     t = 1:length(final)
