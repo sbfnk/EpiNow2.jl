@@ -91,7 +91,8 @@ _samples_per_chain(opts::InferenceOpts) = cld(opts.samples, opts.chains)
 # from a prior draw.
 function _initial_params(model)
     fallback = InitFromPrior()
-    args = model.args
+    args = hasproperty(model.args, :setup) ? merge(model.args, model.args.setup) :
+        model.args
     (hasproperty(args, :use_rt) && args.use_rt) || return fallback
     init = (; R_mean = rand(args.rt_prior), log_initial_infections = randn())
     if args.use_gp
