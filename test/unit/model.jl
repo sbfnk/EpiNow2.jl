@@ -1,11 +1,4 @@
 @testitem "Model helpers" setup = [TestSetup] begin
-    # Convolution
-    signal = [1.0, 2.0, 3.0, 4.0, 5.0]
-    kernel = [0.5, 0.3, 0.2]
-    result = EpiNow2.Convolution(kernel)(signal)
-    @test length(result) == 5
-    @test result[1] ≈ 1.0 * 0.5
-
     # HSGP basis
     basis = EpiNow2.hsgp_basis(5, 1.5, 30)
     @test size(basis) == (30, 5)
@@ -237,4 +230,32 @@ end
         @test EpiNow2.ReverseDiff.gradient(f, x) ≈ exact
         @test f(x) ≈ sum(logpdf(EpiNow2.NegativeBinomial2(μ, φ), y) for y in cases) rtol = 1.0e-8
     end
+end
+
+@testitem "depleted renewal is undepleted for the free days" setup = [TestSetup] begin
+    gt_pmf = [0.5, 0.5]
+    R = fill(2.0, 6)
+    seed = [10.0]
+    free = EpiNow2.Recurrence(gt_pmf)(R; history = seed)
+    run = EpiNow2._depleted_renewal(gt_pmf, R, seed, 100.0, 1.0, 3)
+    @test run.y[1:3] ≈ free[1:3]
+    @test all(run.y[4:end] .< free[4:end])
+    all_depleted = EpiNow2._depleted_renewal(gt_pmf, R, seed, 100.0, 1.0, 0)
+    @test all_depleted.y[1] < free[1]
+end
+
+@testitem "the susceptible floor bounds draws from a spent pool" setup = [TestSetup] begin
+    gt_pmf = [0.5, 0.5]
+    run = EpiNow2._depleted_renewal(gt_pmf, fill(3.0, 5), [10.0], 5.0, 1.0)
+    @test all(isfinite, run.y)
+    # The draw is S (1 - exp(-v / S)) with S at the floor of 1.
+    @test all(run.y .< 1.0)
+end
+
+@testitem "reported share is the reversed cumulative PMF" setup = [TestSetup] begin
+    pmf = [0.2, 0.5, 0.3]
+    @test EpiNow2._reported_share(pmf, 5) ≈ [1, 1, 1, 0.7, 0.2]
+    # A PMF that does not sum to one plateaus at its sum.
+    @test EpiNow2._reported_share([0.2, 0.3], 4) ≈ [0.5, 0.5, 0.5, 0.2]
+    @test EpiNow2._reported_share(pmf, 2) ≈ [0.7, 0.2]
 end

@@ -10,9 +10,9 @@
 # ── Susceptible depletion ────────────────────────────────────────────────
 
 # The infections drawn from the susceptible pool `s` by a step asking for
-# `v` are `S (1 - exp(-v / S))` with `S = max(floor, s)`, as in R. The floor
-# keeps the draw finite once the pool is spent, where `Hazard(false)` is
-# `0 / 0`. The pool is `pop` less the cumulative infections.
+# `v` are `S (1 - exp(-v / S))` with `S = max(floor, s)`. The floor avoids
+# `0 / 0` once the pool is spent. The pool is `pop` less the cumulative
+# infections.
 struct SusceptibleDraw{T}
     floor::T
 end
@@ -319,7 +319,6 @@ Generative process:
         pop_prior::Union{Distribution, Nothing},
         pop_period::PopPeriod,
         pop_floor::Float64,
-        n_non_horizon::Int,
         pop_start::Int,
         # Priors (passed from options)
         rt_prior::Distribution,
@@ -454,15 +453,14 @@ Generative process:
 
         if pop > 0
             # Depletion starts after `pop_start` days for `pop_forecast`.
-            free_days = pop_period == pop_all ? 0 : min(pop_start, total_times)
+            free_days = pop_period == pop_all ? 0 : clamp(pop_start, 0, total_times)
             run = _depleted_renewal(
                 gt_pmf, R, initial_infections, pop, pop_floor, free_days
             )
             run_infections = run.y
             all_infections = vcat(initial_infections, run_infections)
-            # The depletion-adjusted Rt is the realised ratio of new
-            # infections to infectiousness, as in R's calculate_Rt (with its
-            # 1e-5 floor).
+            # The depletion-adjusted Rt is the ratio of new infections to
+            # infectiousness, floored to avoid 0 / 0.
             R_adjusted = run_infections ./ (1.0e-5 .+ run.pressure)
         else
             all_infections = vcat(
@@ -662,7 +660,10 @@ _floored_means(cases, reports) = max.(reports[1:length(cases)], 1.0e-6)
 Sum of `_negbin2_logpmf` over the observations, with the mean floored at 1e-6.
 """
 _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ) =
-    sum(_negbin2_logpmf.(cases, _floored_means(cases, reports), φ))
+    sum(
+    _negbin2_logpmf(y, μ, φ) for
+        (y, μ) in zip(cases, _floored_means(cases, reports))
+)
 
 """
     _poisson_loglik(cases, reports)
@@ -670,7 +671,10 @@ _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ) =
 Sum of `_poisson_logpmf` over the observations, with the mean floored at 1e-6.
 """
 _poisson_loglik(cases::AbstractVector{Int}, reports::AbstractVector) =
-    sum(_poisson_logpmf.(cases, _floored_means(cases, reports)))
+    sum(
+    _poisson_logpmf(y, μ) for
+        (y, μ) in zip(cases, _floored_means(cases, reports))
+)
 
 # ── Observation scaling ──────────────────────────────────────────────────
 
@@ -722,9 +726,10 @@ boolean flags come from [`secondary_opts`](@ref):
 - `historic`       — add (`primary_hist_additive`) or subtract the convolved history
 - `current`        — add (`primary_current_additive`) or subtract the current primary
 
-For `incidence` this returns `conv_primary`; for `prevalence` it returns the
-running balance `prev − outflow + inflow` (i.e. occupancy), not merely the
-cumulative outflow. AD-safe (works with ForwardDiff dual numbers).
+For `incidence` (a flow) this returns `conv_primary`; for `prevalence` (a
+stock) it returns the running balance `prev − outflow + inflow`, i.e.
+occupancy. Both are floored at `eps` by `Transform(max, eps)`, so the stock
+never goes negative.
 """
 function calculate_secondary(
         scaled_primary::AbstractVector,
@@ -737,11 +742,21 @@ function calculate_secondary(
         eps::Real = 1.0e-6
     )
     sign(additive) = additive ? 1 : -1
-    delta = (historic ? sign(primary_hist_additive) : 0) .* conv_primary .+
-        (current ? sign(primary_current_additive) : 0) .* scaled_primary
-    # a stock carries its previous value (kernel 1), a flow does not (kernel 0)
-    stock = Recurrence([Float64(cumulative)]; modifiers = (Transform(max, eps),))
-    return stock(; history = [0.0], add = eps .+ delta)
+    hist_delta = (historic ? sign(primary_hist_additive) : 0) .* conv_primary
+    current_delta = (current ? sign(primary_current_additive) : 0) .*
+        scaled_primary
+    # a stock carries its previous value (kernel 1), a flow does not (kernel 0).
+    # Each term is followed by its own floor, as in R.
+    stock = Recurrence(
+        [Float64(cumulative)];
+        modifiers = (
+            Transform(+, TimeVarying(hist_delta)), Transform(max, eps),
+            Transform(+, TimeVarying(current_delta)), Transform(max, eps),
+        )
+    )
+    return stock(;
+        history = [0.0], add = eps, stop = length(scaled_primary)
+    )
 end
 
 # ── Secondary observations model ─────────────────────────────────────────
@@ -821,7 +836,8 @@ end
 # ── Truncation estimation model ──────────────────────────────────────────
 
 # Share of each of the last `n` days' reports made by the end of the series:
-# the transposed delay convolution of ones, which is 1 beyond the PMF's length.
+# the transposed delay convolution of ones, which is `sum(pmf)` beyond the
+# PMF's length.
 _reported_share(pmf, n) = Convolution(pmf)'(ones(n))
 
 """
@@ -1106,7 +1122,6 @@ function assemble_model(
         rt.pop isa Distribution ? rt.pop : nothing,
         rt.pop_period,
         rt.pop_floor,
-        n_times,  # n_non_horizon (observations period)
         # Depletion for `pop_forecast` starts where Rt stops being
         # estimated, as R's `ot - ht`.
         n_times + fixed_offset,  # pop_start
@@ -1220,9 +1235,6 @@ end
 Convert a reproduction number to an exponential growth rate by solving
 `M(-r) = 1 / R`, where `M` is the moment generating function of the
 generation time. The inverse of [`growth_to_R`](@ref).
-
-The root is found by ComposableRecurrences' `growth`, which is
-differentiable with automatic differentiation.
 
 # Arguments
 - `R`: the reproduction number.
