@@ -175,7 +175,8 @@ function fill_missing(
 
     sorted = sort(data, :date)
 
-    # Auto-detect a fixed reporting interval > 1 day for initial_accumulate
+    # A fixed reporting interval above one day means the padded start-up days
+    # must accumulate into the first observation.
     init = initial_accumulate
     if isnothing(init) && nrow(sorted) > 1
         diffs = unique(diff(sorted.date))
@@ -213,7 +214,6 @@ function fill_missing(
                 end
             end
         else
-            # Date was missing in input
             if missing_dates == :zero
                 out[i, obs_column] = zero(obs_eltype)
             elseif missing_dates == :accumulate
@@ -409,7 +409,6 @@ function simulate_infections(
     delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
     gt_len = length(gt_pmf)
 
-    # Seeding
     seeding_time = max(gt_len - 1, 1)
     growth = R_to_growth(R_vals[1], gt_pmf)
     initial = [
@@ -417,7 +416,6 @@ function simulate_infections(
             for s in 1:seeding_time
     ]
 
-    # Renewal equation
     infections = Vector{Float64}(undef, seeding_time + n)
     infections[1:seeding_time] .= initial
     cum_inf = sum(initial)
@@ -440,11 +438,9 @@ function simulate_infections(
 
     post_seed = infections[(seeding_time + 1):end]
 
-    # Convolve with delay
     all_reports = convolve(infections, delay_pmf)
     expected_reports = all_reports[(seeding_time + 1):end]
 
-    # Sample observations
     reports = if obs.family == negbin
         [
             max(0, rand(NegativeBinomial2(max(r, 1.0e-6), 5.0)))
@@ -516,7 +512,6 @@ function forecast_infections(
     delay_pmf = _discretise_at_prior_means(delays.dist).pmf
     gt_len = length(gt_pmf)
 
-    # Get the last infections from each posterior sample to seed the forecast
     gqs = result.fit.generated_quantities
     n_samples = length(gqs)
     params = get_parameters(result)
@@ -524,11 +519,9 @@ function forecast_infections(
     mat = Matrix{Float64}(undef, n_forecast, n_samples)
 
     for (si, gq) in enumerate(gqs)
-        # Use the tail of infections from this sample as history
         inf_history = Float64.(gq.infections)
         n_hist = length(inf_history)
 
-        # Run renewal equation forward with the new R trajectory
         new_infections = Vector{Float64}(undef, n_forecast)
         for s in 1:n_forecast
             infectiousness = 0.0
@@ -536,7 +529,6 @@ function forecast_infections(
                 if s - j > 0
                     infectiousness += new_infections[s - j] * gt_pmf[j]
                 else
-                    # Reach back into history
                     hist_idx = n_hist + (s - j)
                     if hist_idx >= 1
                         infectiousness += inf_history[hist_idx] * gt_pmf[j]
@@ -546,7 +538,6 @@ function forecast_infections(
             new_infections[s] = R_vals[s] * infectiousness
         end
 
-        # Convolve with delay
         expected = convolve(new_infections, delay_pmf)
 
         for t in 1:n_forecast
@@ -800,7 +791,6 @@ function bootstrapped_dist_fit(
     valid = _extract_delays(data; max_delay)
     n = length(valid)
 
-    # Bootstrap
     param_samples = Vector{Vector{Float64}}(undef, n_bootstraps)
     for b in 1:n_bootstraps
         resample = valid[rand(1:n, n)]

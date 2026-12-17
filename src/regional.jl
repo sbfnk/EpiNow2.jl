@@ -63,8 +63,7 @@ function regional_epinow(
 
     verbose && @info "Running epinow for $n_regions regions..."
 
-    # Run in parallel using Julia threads.
-    # Collect into per-index vectors to avoid concurrent Dict writes.
+    # Per-index vectors, because concurrent writes to a Dict are not thread safe.
     region_results = Vector{Union{EpinowResult, Exception, Nothing}}(
         nothing, n_regions
     )
@@ -74,7 +73,6 @@ function regional_epinow(
         region = regions[i]
         region_data = filter(r -> r.region == region, data)
 
-        # Check minimum non-zero data points
         if sum(region_data.confirm .> 0) < non_zero_points
             @warn "Skipping region $region: insufficient non-zero data points"
             continue
@@ -94,7 +92,6 @@ function regional_epinow(
         end
     end
 
-    # Collect into Dicts (single-threaded)
     results = Dict{String, Union{EpinowResult, Exception}}()
     timings = Dict{String, Float64}()
     for i in 1:n_regions
@@ -103,7 +100,6 @@ function regional_epinow(
         timings[string(regions[i])] = region_timings[i]
     end
 
-    # Save per-region results to disk
     if !isnothing(target_folder)
         for (region, res) in results
             res isa Exception && continue
@@ -115,15 +111,12 @@ function regional_epinow(
 end
 
 function Base.summary(result::RegionalEpinowResult)
-    # Cross-region summary: latest Rt, cases, growth rate per region
-    # Includes probability of decrease and change category
     rows = DataFrame[]
     for (region, res) in result.regional
         res isa Exception && continue
         s = summary(res.estimates; type = :snapshot)
         s[!, :region] .= region
 
-        # Add probability of decrease and change category for Rt
         p_dec = prob_decrease(res.estimates)
         s[!, :prob_decrease] .= p_dec
         s[!, :change] .= map_prob_change(p_dec)

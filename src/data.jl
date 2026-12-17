@@ -32,7 +32,6 @@ struct EpiData
         dates = Date.(sorted.date)
         confirm = Int.(sorted.confirm)
 
-        # Check dates are contiguous (daily)
         diffs = diff(Dates.value.(dates))
         if !all(diffs .== 1)
             if :accumulate in propertynames(sorted) || :breakpoints in propertynames(sorted)
@@ -110,7 +109,6 @@ first(example_confirmed(), 5)
 function example_confirmed()
     n_days = 60
     dates = Date(2024, 3, 1):Day(1):(Date(2024, 3, 1) + Day(n_days - 1))
-    # Deterministic renewal process with time-varying Rt
     rt = [1.0 + 0.3 * sin(2π * t / 40) for t in 1:n_days]
     infections = zeros(Float64, n_days)
     infections[1] = 100.0

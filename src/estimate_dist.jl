@@ -146,7 +146,6 @@ function _normalise_dist_data(data::DataFrame)
         )
     end
 
-    # Aggregate identical (delay_lwr, pwindow, obs_time) rows
     return combine(
         groupby(df, [:delay_lwr, :pwindow, :obs_time]),
         :n => sum => :n,
@@ -285,7 +284,8 @@ function estimate_dist(
     obs = _normalise_dist_data(data)
     isempty(obs) && throw(ArgumentError("No observations after preprocessing"))
 
-    # obs-time-to-Inf heuristic
+    # Observation times far beyond the longest delay are treated as untruncated,
+    # so they add no truncation term to the likelihood.
     if isfinite(obs_time_threshold)
         cutoff = obs_time_threshold * maximum(obs.delay_lwr)
         obs.obs_time = ifelse.(obs.obs_time .> cutoff, Inf, obs.obs_time)
@@ -335,7 +335,6 @@ function estimate_dist(
 
     verbose && @info "estimate_dist complete" seconds = round(elapsed, digits = 1)
 
-    # Posterior summary → UncertainDistribution
     n_params = length(used_priors)
     param_draws = [vec(Array(chain[@varname(params[i])])) for i in 1:n_params]
     param_means = mean.(param_draws)
