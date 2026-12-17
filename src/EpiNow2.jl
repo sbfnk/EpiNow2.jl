@@ -24,14 +24,12 @@ summary(result)
 """
 module EpiNow2
 
-using ComposableRecurrences: ComposableRecurrences, Convolution, Depletion, Pressure, Recurrence,
-    growth, growth_gain
 using ADTypes: ADTypes, AutoForwardDiff, AutoMooncake, AutoReverseDiff
 using CSV: CSV
-using ComposableRecurrences: Convolution, window_sums
+using ComposableRecurrences: ComposableRecurrences, Convolution, Depletion,
+    Pressure, Recurrence, Transform, growth, growth_gain, window_sums
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     ExponentiallyTilted
-using ComposableRecurrences: Convolution, Recurrence, Transform
 using DataFrames: DataFrames, DataFrame, Not, combine, groupby, innerjoin,
     insertcols!, nrow, select
 using Dates: Dates, Date, Day
