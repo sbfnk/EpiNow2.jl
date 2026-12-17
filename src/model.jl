@@ -7,6 +7,11 @@
 # Core mathematical components (AD-safe)
 # ══════════════════════════════════════════════════════════════════════════
 
+# Temporary switch for the prototype benchmarks: `false` runs the original
+# hand-written loops and, under ForwardDiff, the fused likelihood.
+const _USE_CR = Ref(true)
+const _FUSE = Ref(true)
+
 # ── Discrete convolution ─────────────────────────────────────────────────
 
 """
@@ -16,6 +21,7 @@ Discrete convolution of a time series with a delay kernel (PMF).
 Returns a vector of the same length as `signal`. Compatible with ForwardDiff.
 """
 function convolve(signal::AbstractVector, kernel::AbstractVector)
+    _USE_CR[] && return Convolution(kernel)(signal)
     n = length(signal)
     k = length(kernel)
     T = promote_type(eltype(signal), eltype(kernel))
@@ -44,6 +50,12 @@ function renewal_infections(
         gt_pmf::AbstractVector,
         n_times::Int
     )
+    if _USE_CR[]
+        run = Recurrence(gt_pmf)(
+            view(R, 1:n_times); history = initial_infections
+        )
+        return vcat(initial_infections, run)
+    end
     seeding_time = length(initial_infections)
     total = seeding_time + n_times
     gt_len = length(gt_pmf)
@@ -452,7 +464,7 @@ Generative process:
         # linear predictor of log Rt (`_renewal_negbin_loglik`). The steps
         # from Rt to the reports then only fill the returned quantities,
         # which a gradient does not use, so they are skipped.
-        fuse = R_mean isa ForwardDiff.Dual && pop == 0 &&
+        fuse = _FUSE[] && R_mean isa ForwardDiff.Dual && pop == 0 &&
             isnothing(pop_prior) && obs_family == negbin && !any(accumulate)
         log_R = fuse ? nothing : _log_rt(log_R_linear)
         log_R1 = _log_rt_at(log_R_linear, 1)
@@ -485,7 +497,30 @@ Generative process:
             pop ~ pop_prior
         end
 
-        if pop > 0
+        if pop > 0 && _USE_CR[]
+            # Depletion as a hazard on the susceptible pool, switched on
+            # after `pop_start` days for `pop_forecast`.
+            free_days = pop_period == pop_all ? 0 : min(pop_start, total_times)
+            renewal = Recurrence(gt_pmf)
+            run = free_days > 0 ?
+                renewal(
+                    view(R, 1:free_days); history = initial_infections,
+                    record = Pressure()
+                ) : (; y = similar(R, 0), pressure = similar(R, 0))
+            seen = vcat(initial_infections, run.y)
+            pool = Depletion(pop, Hazard(false); pools = (; S = pop - sum(seen)))
+            depleted = Recurrence(gt_pmf; modifiers = (pool,))(
+                view(R, (free_days + 1):total_times); history = seen,
+                record = Pressure()
+            )
+            run_infections = vcat(run.y, depleted.y)
+            all_infections = vcat(initial_infections, run_infections)
+            # The depletion-adjusted Rt is the realised ratio of new
+            # infections to infectiousness, as in R's calculate_Rt (with its
+            # 1e-5 floor).
+            R_adjusted = run_infections ./
+                (1.0e-5 .+ vcat(run.pressure, depleted.pressure))
+        elseif pop > 0
             # SIR-like depletion: infections = S * (1 - exp(-R * infectiousness / S))
             gt_len = length(gt_pmf)
             T = promote_type(eltype(R), eltype(initial_infections), eltype(gt_pmf))
