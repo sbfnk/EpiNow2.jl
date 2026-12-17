@@ -432,7 +432,7 @@ Generative process:
 
         # ── Initial conditions (seeding) ─────────────────────────────
         log_initial_infections ~ Normal(initial_infections_guess, 2.0)
-        growth = R_to_growth(exp(log_R[1]), gt_pmf)
+        r = R_to_growth(exp(log_R[1]), gt_pmf)
         if use_obs_scale
             frac_observed ~ obs_scale_prior
         end
@@ -440,7 +440,7 @@ Generative process:
             log_initial_infections - log(frac_observed) :
             log_initial_infections
         initial_infections = [
-            exp(log_seed_scale + growth * (s - 1 - seeding_time))
+            exp(log_seed_scale + r * (s - 1 - seeding_time))
                 for s in 1:seeding_time
         ]
 
@@ -499,33 +499,29 @@ Generative process:
         elseif backcalc_prior == bc_none
             1.0e-5 .+ exp_noise
         elseif backcalc_prior == bc_growth_rate
-            inf_rw = Vector{eltype(exp_noise)}(undef, length(exp_noise))
-            inf_rw[1] = 1.0e-5 + shifted_cases[1] * exp_noise[1]
-            for t in 2:length(inf_rw)
-                inf_rw[t] = inf_rw[t - 1] * exp_noise[t]
-            end
-            inf_rw
+            first_infections = 1.0e-5 + shifted_cases[1] * exp_noise[1]
+            vcat(
+                first_infections,
+                first_infections .* cumprod(exp_noise[2:end])
+            )
         else
             error("Unknown backcalc prior: $backcalc_prior")
         end
         infections = all_infections[(seeding_time + 1):end]
 
-        gt_len = length(gt_pmf)
-        raw_R = [
-            all_infections[seeding_time + s] / (
-                1.0e-5 + sum(
-                    all_infections[seeding_time + s - j] * gt_pmf[j]
-                        for j in 1:min(seeding_time + s - 1, gt_len)
-                )
-            )
-                for s in 1:total_times
-        ]
-        R = [
-            Statistics.mean(
-                raw_R[max(1, s - backcalc_rt_half_window):min(total_times, s + backcalc_rt_half_window)]
-            )
-                for s in 1:total_times
-        ]
+        # Infectiousness at lag 1 onwards, so a lag-0 weight of zero.
+        pressure = Convolution(vcat(0.0, gt_pmf))(all_infections)
+        raw_R = all_infections[(seeding_time + 1):end] ./
+            (1.0e-5 .+ pressure[(seeding_time + 1):end])
+        days = 1:total_times
+        R = window_sums(
+            raw_R,
+            max.(1, days .- backcalc_rt_half_window),
+            min.(total_times, days .+ backcalc_rt_half_window)
+        ) ./ (
+            min.(total_times, days .+ backcalc_rt_half_window) .-
+                max.(1, days .- backcalc_rt_half_window) .+ 1
+        )
         log_R = log.(R)
         # No depletion adjustment in the back-calculation branch.
         R_adjusted = R
@@ -570,10 +566,14 @@ Generative process:
     # stay untruncated, and only observed days are truncated.
     obs_reports = expected_reports
     if !isnothing(trunc_rev_cmf)
-        obs_reports = [
-            expected_reports[t] * _trunc_factor(trunc_rev_cmf, n_times, t)
-                for t in 1:length(expected_reports)
-        ]
+        # The last observed days are scaled by the reversed CMF, other days by one.
+        n_scaled = min(n_times, length(trunc_rev_cmf))
+        scale = vcat(
+            ones(n_times - n_scaled),
+            trunc_rev_cmf[(end - n_scaled + 1):end],
+            ones(length(expected_reports) - n_times)
+        )
+        obs_reports = expected_reports .* scale
     end
 
     # ── Accumulation (e.g., weekly reporting) ────────────────────────
