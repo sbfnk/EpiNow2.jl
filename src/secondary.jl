@@ -94,9 +94,7 @@ function estimate_secondary(
     n_total = length(sec_data.primary)
     n_obs = n_total - burn_in
 
-    delay_uncertain = _extract_uncertain(delays.dist)
-    delay_fixed_pmf = _fixed_pmf(delays.dist)
-    delay_prior_weight = delays.weight_prior ? Float64(n_obs) : 1.0
+    delay = UncertainDelays(delays.dist, delays.weight_prior ? n_obs : 1.0)
 
     verbose && @info "Estimating secondary observations..." type = secondary.type n_obs
 
@@ -105,11 +103,8 @@ function estimate_secondary(
 
     model = secondary_model(
         sec_data.primary,
-        sec_data.secondary[(burn_in + 1):end],
-        Tuple(delay_uncertain),
-        delay_fixed_pmf,
-        delay_prior_weight,
-        n_obs,
+        ObsData(sec_data.secondary[(burn_in + 1):end]),
+        delay,
         burn_in,
         obs.family,
         secondary.cumulative,

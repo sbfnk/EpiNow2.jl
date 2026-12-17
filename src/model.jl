@@ -261,6 +261,46 @@ end
 # ── Day-of-week effect ───────────────────────────────────────────────────
 
 """
+    ObsData(y)
+
+Observed counts with what the likelihoods need from them: the counts as
+floats and the sum of their log factorials, which is data and so computed
+once.
+"""
+struct ObsData
+    y::Vector{Int}
+    yf::Vector{Float64}
+    log_factorials::Float64
+end
+ObsData(y::AbstractVector{<:Integer}) = ObsData(
+    collect(Int, y), Float64.(y), sum(k -> loggamma(k + 1.0), y; init = 0.0)
+)
+
+"""
+    UncertainDelays(dist, weight = 1.0; post = identity)
+
+A delay specification split for the model: its uncertain components, their
+joint prior (built once, `nothing` without any), the PMF of the fixed components, the weight of the
+prior (the number of observed time points when `weight_prior` is set, as in
+R, otherwise 1) and the function `post` applied to the PMF. The model samples
+`prior`, then builds the PMF with `_delay_pmf`.
+"""
+struct UncertainDelays{U <: Tuple, P, F <: AbstractVector{Float64}, G}
+    uncertain::U
+    prior::P
+    fixed_pmf::F
+    weight::Float64
+    post::G
+end
+function UncertainDelays(dist, weight = 1.0; post = identity)
+    uncertain = Tuple(_extract_uncertain(dist))
+    return UncertainDelays(
+        uncertain, isempty(uncertain) ? nothing : _joint_prior(uncertain),
+        _fixed_pmf(dist), Float64(weight), post
+    )
+end
+
+"""
     apply_day_of_week(expected, effect, start_day, n)
 
 Scale expected values by day-of-week effects. AD-safe (no mutation).
@@ -291,7 +331,7 @@ Generative process:
 5. Observe with NegBin/Poisson likelihood
 """
 @model function infections_model(
-        cases::AbstractVector{Int},
+        cases::ObsData,
         gt_pmf::AbstractVector{Float64},
         delay_pmf::AbstractVector{Float64},
         n_times::Int,
@@ -328,12 +368,13 @@ Generative process:
         gp_ls_prior::Distribution,
         obs_dispersion_prior::Distribution,
         obs_scale_prior::Union{Distribution, Nothing},
-        # Uncertain delay distributions (empty = use fixed gt_pmf/delay_pmf)
-        gt_uncertain::Tuple,
-        delay_uncertain::Tuple,
+        # Uncertain delay distributions, sampled and convolved with the fixed
+        # components (no uncertain components = use fixed gt_pmf/delay_pmf)
+        gt::UncertainDelays,
+        delay::UncertainDelays,
         # Truncation adjustment
         trunc_pmf::Union{AbstractVector{Float64}, Nothing},
-        trunc_uncertain::Union{UncertainDistribution, Nothing},
+        trunc::Union{UncertainDelays, Nothing},
         # Likelihood weight (power-likelihood tempering)
         obs_weight::Float64,
         # Breakpoints (0 = no breakpoints, otherwise index array)
@@ -343,15 +384,6 @@ Generative process:
         shifted_cases::Union{AbstractVector{Float64}, Nothing},
         backcalc_prior::BackcalcPrior,
         backcalc_rt_half_window::Int,
-        # Fixed components convolved with the sampled uncertain ones
-        gt_fixed_pmf::AbstractVector{Float64},
-        delay_fixed_pmf::AbstractVector{Float64},
-        trunc_fixed_pmf::AbstractVector{Float64},
-        # Prior weights: the number of observed time points when
-        # `weight_prior` is set, as in R, otherwise 1
-        gt_prior_weight::Float64,
-        delay_prior_weight::Float64,
-        trunc_prior_weight::Float64,
         # Maps from the GP coefficients and breakpoint effects to log Rt
         rt_design::NamedTuple
     )
@@ -360,27 +392,17 @@ Generative process:
     # ── Uncertain delay parameters ────────────────────────────────────
     # When delay distributions have uncertain parameters, sample them and
     # recompute the PMF, convolved with any fixed components. Each delay's
-    # prior is weighted by `*_prior_weight`, as R's `weight_prior` does.
-    if !isempty(gt_uncertain)
-        gt_params ~ _joint_prior(gt_uncertain)
-        if gt_prior_weight != 1
-            Turing.@addlogprob! (gt_prior_weight - 1) *
-                logpdf(_joint_prior(gt_uncertain), gt_params)
-        end
-        gt_pmf = _uncertain_pmf(
-            gt_uncertain, gt_params, gt_fixed_pmf, _drop_zero_delay
-        )
+    # prior is weighted as R's `weight_prior` does.
+    if !isempty(gt.uncertain)
+        gt_params ~ gt.prior
+        Turing.@addlogprob! _prior_weight_logp(gt, gt_params)
+        gt_pmf = _delay_pmf(gt, gt_params)
     end
 
-    if !isempty(delay_uncertain)
-        delay_params ~ _joint_prior(delay_uncertain)
-        if delay_prior_weight != 1
-            Turing.@addlogprob! (delay_prior_weight - 1) *
-                logpdf(_joint_prior(delay_uncertain), delay_params)
-        end
-        delay_pmf = _uncertain_pmf(
-            delay_uncertain, delay_params, delay_fixed_pmf
-        )
+    if !isempty(delay.uncertain)
+        delay_params ~ delay.prior
+        Turing.@addlogprob! _prior_weight_logp(delay, delay_params)
+        delay_pmf = _delay_pmf(delay, delay_params)
     end
 
     if use_rt
@@ -544,15 +566,10 @@ Generative process:
     end
 
     # ── Truncation adjustment ─────────────────────────────────────
-    if !isnothing(trunc_uncertain)
-        trunc_params ~ _param_prior(trunc_uncertain)
-        if trunc_prior_weight != 1
-            Turing.@addlogprob! (trunc_prior_weight - 1) *
-                _prior_logpdf(trunc_uncertain, trunc_params)
-        end
-        trunc_pmf = _uncertain_pmf(
-            (trunc_uncertain,), trunc_params, trunc_fixed_pmf
-        )
+    if !isnothing(trunc)
+        trunc_params ~ trunc.prior
+        Turing.@addlogprob! _prior_weight_logp(trunc, trunc_params)
+        trunc_pmf = _delay_pmf(trunc, trunc_params)
     end
 
     # As in R, truncation only enters the likelihood: the reports returned
@@ -621,56 +638,39 @@ function NegativeBinomial2(μ, φ)
     return NegativeBinomial(r, p)
 end
 
-"""
-    _negbin2_logpmf(y, μ, φ)
+# Mean of each observation, floored at 1e-6, for the first `length(obs.y)`
+# reports.
+_floored_means(obs::ObsData, reports) = max.(reports[1:length(obs.y)], 1.0e-6)
 
-Log-PMF of NegativeBinomial2(μ, φ) at y. AD-compatible: avoids
-constructing a NegativeBinomial distribution with tracked parameters.
-Uses the standard formula: log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
-    + φ log(φ/(μ+φ)) + y log(μ/(μ+φ))
 """
-function _negbin2_logpmf(y::Int, μ, φ)
+    _negbin2_loglik(obs, reports, φ)
+
+Log likelihood of the counts `obs` under NegativeBinomial2(μ, φ), with the
+means `reports` floored at 1e-6. AD-compatible: avoids constructing a
+distribution with tracked parameters. Uses
+log p(y|μ,φ) = logΓ(y+φ) - logΓ(φ) - logΓ(y+1)
+    + φ log(φ/(μ+φ)) + y log(μ/(μ+φ)).
+"""
+function _negbin2_loglik(obs::ObsData, reports::AbstractVector, φ)
+    μ = _floored_means(obs, reports)
+    y = obs.yf
     # log1p keeps the derivatives finite at very large means, where
     # reverse-mode AD of `log(φ / (μ + φ))` underflows to zero.
-    return loggamma(y + φ) - loggamma(φ) - _log_factorial(y) -
-        φ * log1p(μ / φ) - y * log1p(φ / μ)
+    return sum(@. loggamma(y + φ) - φ * log1p(μ / φ) - y * log1p(φ / μ)) -
+        length(y) * loggamma(φ) - obs.log_factorials
 end
 
-# Unlike `logpdf(Poisson(μ), y)`, a NaN mean gives a NaN log density, which
-# the sampler rejects, rather than an error.
-_poisson_logpmf(y::Int, μ) = y * log(μ) - μ - _log_factorial(y)
-
-const _LOG_FACTORIALS = [loggamma(k + 1.0) for k in 0:10_000]
-_log_factorial(y::Int) =
-    y < length(_LOG_FACTORIALS) ? _LOG_FACTORIALS[y + 1] : loggamma(y + 1.0)
-# The count is data, so reverse mode need not trace the table lookup.
-Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(_log_factorial), Int}
-
-# Mean of each observation, floored at 1e-6, for the first `length(cases)`
-# reports.
-_floored_means(cases, reports) = max.(reports[1:length(cases)], 1.0e-6)
-
 """
-    _negbin2_loglik(cases, reports, φ)
+    _poisson_loglik(obs, reports)
 
-Sum of `_negbin2_logpmf` over the observations, with the mean floored at 1e-6.
+Log likelihood of the counts `obs` under Poisson(μ), with the means
+`reports` floored at 1e-6. Unlike `logpdf(Poisson(μ), y)`, a NaN mean gives a
+NaN log density, which the sampler rejects, rather than an error.
 """
-_negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ) =
-    sum(
-    _negbin2_logpmf(y, μ, φ) for
-        (y, μ) in zip(cases, _floored_means(cases, reports))
-)
-
-"""
-    _poisson_loglik(cases, reports)
-
-Sum of `_poisson_logpmf` over the observations, with the mean floored at 1e-6.
-"""
-_poisson_loglik(cases::AbstractVector{Int}, reports::AbstractVector) =
-    sum(
-    _poisson_logpmf(y, μ) for
-        (y, μ) in zip(cases, _floored_means(cases, reports))
-)
+function _poisson_loglik(obs::ObsData, reports::AbstractVector)
+    μ = _floored_means(obs, reports)
+    return sum(@. obs.yf * log(μ) - μ) - obs.log_factorials
+end
 
 # ── Observation scaling ──────────────────────────────────────────────────
 
@@ -759,11 +759,8 @@ end
 
 @model function secondary_model(
         primary::AbstractVector{Int},
-        secondary::AbstractVector{Int},
-        delay_uncertain::Tuple,
-        delay_fixed_pmf::AbstractVector{Float64},
-        delay_prior_weight::Float64,
-        n_obs::Int,
+        secondary::ObsData,
+        delay::UncertainDelays,
         burn_in::Int,
         obs_family::ObsFamily,
         # Secondary model structure flags
@@ -782,14 +779,11 @@ end
     frac ~ frac_prior
     n_total = length(primary)
 
-    delay_pmf = delay_fixed_pmf
-    if !isempty(delay_uncertain)
-        delay_params ~ _joint_prior(delay_uncertain)
-        if delay_prior_weight != 1
-            Turing.@addlogprob! (delay_prior_weight - 1) *
-                logpdf(_joint_prior(delay_uncertain), delay_params)
-        end
-        delay_pmf = _uncertain_pmf(delay_uncertain, delay_params, delay_fixed_pmf)
+    delay_pmf = delay.fixed_pmf
+    if !isempty(delay.uncertain)
+        delay_params ~ delay.prior
+        Turing.@addlogprob! _prior_weight_logp(delay, delay_params)
+        delay_pmf = _delay_pmf(delay, delay_params)
     end
     scaled_primary = frac .* Float64.(primary)
     conv_primary = Convolution(delay_pmf)(scaled_primary)
@@ -813,14 +807,9 @@ end
     if obs_family == negbin
         overdispersion ~ truncated(Normal(0.0, 0.25); lower = 0.0)
         φ = 1.0 / overdispersion^2
-        Turing.@addlogprob! _negbin2_loglik(
-            secondary[1:n_obs], expected[(burn_in + 1):end], φ
-        )
+        Turing.@addlogprob! _negbin2_loglik(secondary, expected[(burn_in + 1):end], φ)
     else
-        for t in 1:n_obs
-            μ = max(expected[burn_in + t], 1.0e-6)
-            secondary[t] ~ Poisson(μ)
-        end
+        Turing.@addlogprob! _poisson_loglik(secondary, expected[(burn_in + 1):end])
     end
 
     return (expected = expected,)
@@ -834,42 +823,38 @@ end
 _reported_share(pmf, n) = Convolution(pmf)'(ones(n))
 
 """
-    truncation_model(obs, obs_dist, trunc, trunc_fixed_pmf, family,
-                     dispersion_prior, noise_prior, likelihood, prior_weight)
+    truncation_model(final, counts, days, shifted, trunc, family,
+                     dispersion_prior, noise_prior)
 
 Turing model for `estimate_truncation()`, following R's
-`estimate_truncation.stan`. The most complete (last) snapshot is
+`estimate_truncation.stan`. The most complete (last) snapshot `final` is
 reconstructed without truncation, truncation is re-applied to map it onto
 each earlier snapshot, and the earlier snapshots are observed with negative
 binomial or Poisson noise around that, plus an additive `sigma`.
 
-`trunc` is the uncertain truncation distribution, or `nothing` when the
-truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
+The observations of the earlier snapshots are stacked in `counts`. `days`
+gives the day of `final` that each maps to, and `shifted` the day of `final`
+that is as far from the end of the series as the observation is from the end
+of its snapshot, whose reported share applies to it.
+`trunc` is the truncation delay, uncertain or fixed.
 """
 @model function truncation_model(
-        obs::Matrix{Float64},
-        obs_dist::Vector{Int},
-        trunc::Union{UncertainDistribution, Nothing},
-        trunc_fixed_pmf::AbstractVector{Float64},
+        final::Vector{Float64},
+        counts::ObsData,
+        days::Vector{Int},
+        shifted::Vector{Int},
+        trunc::UncertainDelays,
         family::ObsFamily,
         dispersion_prior::Distribution,
-        noise_prior::Distribution,
-        likelihood::Bool,
-        prior_weight::Float64
+        noise_prior::Distribution
     )
-    n_times, obs_sets = size(obs)
-
-    trunc_pmf = if isnothing(trunc)
-        trunc_fixed_pmf
+    trunc_pmf = if isempty(trunc.uncertain)
+        trunc.fixed_pmf
     else
-        trunc_params ~ _param_prior(trunc)
-        if prior_weight != 1
-            Turing.@addlogprob! (prior_weight - 1) *
-                _prior_logpdf(trunc, trunc_params)
-        end
-        _uncertain_pmf((trunc,), trunc_params, trunc_fixed_pmf)
+        trunc_params ~ trunc.prior
+        Turing.@addlogprob! _prior_weight_logp(trunc, trunc_params)
+        _delay_pmf(trunc, trunc_params)
     end
-    max_trunc = length(trunc_pmf) - 1
 
     if family == negbin
         reporting_overdispersion ~ truncated(dispersion_prior; lower = 0.0)
@@ -879,24 +864,13 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
 
     # Reconstruct the most complete (last) snapshot without truncation, then
     # re-apply truncation to map it back onto each earlier snapshot.
-    last_obs = obs[:, obs_sets] ./ _reported_share(trunc_pmf, n_times)
-
-    if likelihood
-        for i in 1:(obs_sets - 1)
-            end_t = n_times - obs_dist[i]
-            days = max(1, end_t - max_trunc):end_t
-            expected = last_obs[days] .* _reported_share(trunc_pmf, length(days)) .+ sigma
-            for (j, idx) in enumerate(days)
-                μ = max(expected[j], 1.0e-6)
-                y = round(Int, obs[idx, i])
-                Turing.@addlogprob! family == negbin ?
-                    _negbin2_logpmf(y, μ, φ) : _poisson_logpmf(y, μ)
-            end
-        end
-    end
+    share = _reported_share(trunc_pmf, length(final))
+    expected = (final ./ share)[days] .* share[shifted] .+ sigma
+    Turing.@addlogprob! family == negbin ?
+        _negbin2_loglik(counts, expected, φ) : _poisson_loglik(counts, expected)
 
     return (
-        trunc_params = isnothing(trunc) ? Float64[] : trunc_params,
+        trunc_params = isempty(trunc.uncertain) ? Float64[] : trunc_params,
         trunc_pmf = trunc_pmf,
     )
 end
@@ -965,36 +939,30 @@ function assemble_model(
     n_forecast = forecast.horizon
     total_times = n_times + n_forecast
 
-    # Extract uncertain distribution components
-    gt_uncertain = _extract_uncertain(generation_time.dist)
-    delay_uncertain = _extract_uncertain(delays.dist)
-
     # Fixed components are discretised now. With uncertain components the
     # PMFs below are placeholders at the prior means; the model recomputes
     # them from the sampled parameters, convolved with the fixed part.
     # The generation time PMF drops P(GT = 0) because gt_pmf[s] weights
     # infections[t - s] in the renewal equation.
-    gt_fixed_pmf = _fixed_pmf(generation_time.dist)
-    delay_fixed_pmf = _fixed_pmf(delays.dist)
-    gt_pmf = _drop_zero_delay(
-        _uncertain_pmf(
-            gt_uncertain, _prior_means.(gt_uncertain), gt_fixed_pmf
-        )
+    gt = UncertainDelays(
+        generation_time.dist, generation_time.weight_prior ? n_times : 1.0;
+        post = _drop_zero_delay
     )
-    delay_pmf = _uncertain_pmf(
-        delay_uncertain, _prior_means.(delay_uncertain), delay_fixed_pmf
-    )
+    delay = UncertainDelays(delays.dist, delays.weight_prior ? n_times : 1.0)
+    gt_pmf = _delay_pmf(gt, _prior_means(gt))
+    delay_pmf = _delay_pmf(delay, _prior_means(delay))
 
     # Truncation: fixed, uncertain, or none. Uncertain parts are sampled in
     # the model and convolved with the fixed parts, as for the delays.
-    trunc_uncertain_parts = _extract_uncertain(truncation.dist)
-    length(trunc_uncertain_parts) <= 1 || throw(
+    length(_extract_uncertain(truncation.dist)) <= 1 || throw(
         ArgumentError("Only one uncertain truncation distribution is supported")
     )
-    trunc_uncertain = isempty(trunc_uncertain_parts) ? nothing :
-        only(trunc_uncertain_parts)
-    trunc_fixed_pmf = _fixed_pmf(truncation.dist)
-    trunc_pmf = if trunc_uncertain !== nothing
+    trunc = if !isempty(_extract_uncertain(truncation.dist))
+        UncertainDelays(
+            truncation.dist, truncation.weight_prior ? n_times : 1.0
+        )
+    end
+    trunc_pmf = if !isnothing(trunc)
         nothing  # model will compute from sampled params
     elseif truncation.dist isa Dirac && truncation.dist.value == 0.0
         nothing  # no truncation
@@ -1088,7 +1056,7 @@ function assemble_model(
     )
 
     model = infections_model(
-        data.confirm,
+        ObsData(data.confirm),
         gt_pmf,
         delay_pmf,
         n_times,
@@ -1123,22 +1091,16 @@ function assemble_model(
         gp.ls,
         obs.dispersion,
         obs_scale_prior,
-        Tuple(gt_uncertain),
-        Tuple(delay_uncertain),
+        gt,
+        delay,
         trunc_pmf,
-        trunc_uncertain,
+        trunc,
         obs.likelihood ? obs.weight : 0.0,
         bp_n,
         bps,
         shifted_cases,
         backcalc.prior,
         div(backcalc.rt_window - 1, 2),
-        gt_fixed_pmf,
-        delay_fixed_pmf,
-        trunc_fixed_pmf,
-        generation_time.weight_prior ? Float64(n_times) : 1.0,
-        delays.weight_prior ? Float64(n_times) : 1.0,
-        truncation.weight_prior ? Float64(n_times) : 1.0,
         _rt_design(
             rt.use_rt ? basis_matrix : nothing, stationary, total_times,
             n_times, bp_n, bps
@@ -1242,15 +1204,10 @@ R_to_growth(1.5, [0.2, 0.5, 0.3])
 """
 R_to_growth(R, gt_pmf) = growth(Recurrence(gt_pmf), R).rate
 
-# Joint prior of an uncertain distribution's parameters. A tuple of priors
-# keeps their types concrete, so Bijectors builds the transform with a
-# specialised method; a vector of mixed prior types costs about a fifth of
-# the log density.
-_param_prior(ud::UncertainDistribution) = _joint_prior((ud,))
-
 # The priors of several uncertain distributions as one product, parameters
 # in order. The priors stay in tuples so that their types are known to the
-# compiler, which reverse-mode AD relies on.
+# compiler, which reverse-mode AD relies on, and Bijectors builds the
+# transform with a specialised method.
 _joint_prior(uncertain::Tuple) = Distributions.ProductDistribution(
     _all_priors(uncertain)
 )
@@ -1258,12 +1215,6 @@ _all_priors(::Tuple{}) = ()
 function _all_priors(uncertain::Tuple)
     return (first(uncertain).param_priors..., _all_priors(Base.tail(uncertain))...)
 end
-
-# Log density of an uncertain distribution's parameter priors.
-_prior_logpdf(ud::UncertainDistribution, θ) =
-    sum(logpdf(p, θ[i]) for (i, p) in enumerate(ud.param_priors))
-
-_prior_means(ud::UncertainDistribution) = [mean(p) for p in ud.param_priors]
 
 # PMF (from delay 0) of the fixed components of a delay specification.
 _fixed_pmf(d::UncertainDistribution) = [1.0]
@@ -1274,27 +1225,31 @@ function _fixed_pmf(d::CompositeDelay)
 end
 _fixed_pmf(d) = discretise(d).pmf
 
-# PMF (from delay 0) of uncertain components at parameters `θs`,
-# convolved with the PMF of the fixed components and passed through `post`.
-function _uncertain_pmf(uncertain, θs, fixed_pmf, post = identity)
-    return _uncertain_pmf(Tuple(uncertain), Tuple(θs), fixed_pmf, post)
-end
-function _uncertain_pmf(uncertain::Tuple, θs::Tuple, fixed_pmf, post)
-    θ = isempty(θs) ? Float64[] : reduce(vcat, θs)
-    pmf_at(x) = post(_composite_pmf(uncertain, _split_like(x, θs), fixed_pmf))
-    θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
-    return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
+# The weight of the prior enters as extra log density.
+function _prior_weight_logp(d::UncertainDelays, θ)
+    return d.weight == 1 ? zero(eltype(θ)) : (d.weight - 1) * logpdf(d.prior, θ)
 end
 
-# The same for the parameters of all the uncertain distributions in one
-# vector, as they are sampled.
-function _uncertain_pmf(
-        uncertain::Tuple, θ::AbstractVector, fixed_pmf, post = identity
+_near_means(d::UncertainDelays) = reduce(
+    vcat, (collect(_near_prior_mean.(ud.param_priors)) for ud in d.uncertain);
+    init = Float64[]
+)
+_prior_means(d::UncertainDelays) = reduce(
+    vcat, ([mean(p) for p in ud.param_priors] for ud in d.uncertain);
+    init = Float64[]
+)
+
+# PMF (from delay 0) of the uncertain components at the parameters `θ` of
+# all of them in one vector, as they are sampled, convolved with the PMF of
+# the fixed components and passed through `post`.
+function _delay_pmf(d::UncertainDelays, θ::AbstractVector)
+    pmf_at(x) = d.post(
+        _composite_pmf(d.uncertain, _split_params(x, d.uncertain), d.fixed_pmf)
     )
-    pmf_at(x) = post(_composite_pmf(uncertain, _split_params(x, uncertain), fixed_pmf))
     θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
-    return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
+    return _pmf_chain_rule(pmf_at, θ, d.uncertain, d.fixed_pmf, d.post)
 end
+
 _split_params(x, ::Tuple{}, o = 0) = ()
 function _split_params(x, uncertain::Tuple{Any, Vararg}, o = 0)
     n = length(first(uncertain).param_priors)
@@ -1310,15 +1265,8 @@ function _composite_pmf(uncertain::Tuple, θs::Tuple, pmf)
     args = ntuple(i -> θ[i], Val(length(ud.param_priors)))
     delay = discretise_ad(ud.constructor(args...), Int(ud.max))
     return _composite_pmf(
-        Base.tail(uncertain), Base.tail(θs), _convolve_pmfs(pmf, delay)
+        Base.tail(uncertain), Base.tail(θs), convolve_pmfs(pmf, delay)
     )
-end
-
-# `x` cut into pieces as long as those of `θs`.
-_split_like(x, ::Tuple{}, o = 0) = ()
-function _split_like(x, θs::Tuple{Any, Vararg}, o = 0)
-    n = length(first(θs))
-    return (x[(o + 1):(o + n)], _split_like(x, Base.tail(θs), o + n)...)
 end
 
 # Evaluates `f` with one dual per delay parameter, so that discretisation
