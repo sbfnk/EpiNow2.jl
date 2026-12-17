@@ -253,6 +253,8 @@ function hsgp_coefficients(
         end
     elseif kernel == periodic
         diagSPD_Periodic(alpha, rho, n_basis)
+    else
+        error("Unsupported GP kernel: $kernel")
     end
 end
 
@@ -360,13 +362,10 @@ Generative process:
     # recompute the PMF, convolved with any fixed components. Each delay's
     # prior is weighted by `*_prior_weight`, as R's `weight_prior` does.
     if !isempty(gt_uncertain)
-        gt_params = Vector{Any}(undef, length(gt_uncertain))
-        for (ci, ud) in enumerate(gt_uncertain)
-            gt_params[ci] ~ _param_prior(ud)
-            if gt_prior_weight != 1
-                Turing.@addlogprob! (gt_prior_weight - 1) *
-                    _prior_logpdf(ud, gt_params[ci])
-            end
+        gt_params ~ _joint_prior(gt_uncertain)
+        if gt_prior_weight != 1
+            Turing.@addlogprob! (gt_prior_weight - 1) *
+                logpdf(_joint_prior(gt_uncertain), gt_params)
         end
         gt_pmf = _uncertain_pmf(
             gt_uncertain, gt_params, gt_fixed_pmf, _drop_zero_delay
@@ -374,13 +373,10 @@ Generative process:
     end
 
     if !isempty(delay_uncertain)
-        delay_params = Vector{Any}(undef, length(delay_uncertain))
-        for (ci, ud) in enumerate(delay_uncertain)
-            delay_params[ci] ~ _param_prior(ud)
-            if delay_prior_weight != 1
-                Turing.@addlogprob! (delay_prior_weight - 1) *
-                    _prior_logpdf(ud, delay_params[ci])
-            end
+        delay_params ~ _joint_prior(delay_uncertain)
+        if delay_prior_weight != 1
+            Turing.@addlogprob! (delay_prior_weight - 1) *
+                logpdf(_joint_prior(delay_uncertain), delay_params)
         end
         delay_pmf = _uncertain_pmf(
             delay_uncertain, delay_params, delay_fixed_pmf
@@ -555,7 +551,7 @@ Generative process:
                 _prior_logpdf(trunc_uncertain, trunc_params)
         end
         trunc_rev_cmf = _uncertain_pmf(
-            [trunc_uncertain], [trunc_params], trunc_fixed_pmf,
+            (trunc_uncertain,), trunc_params, trunc_fixed_pmf,
             reverse ∘ cumsum
         )
     end
@@ -766,7 +762,7 @@ end
 @model function secondary_model(
         primary::AbstractVector{Int},
         secondary::AbstractVector{Int},
-        delay_uncertain::Vector{UncertainDistribution},
+        delay_uncertain::Tuple,
         delay_fixed_pmf::AbstractVector{Float64},
         delay_prior_weight::Float64,
         n_obs::Int,
@@ -790,13 +786,10 @@ end
 
     delay_pmf = delay_fixed_pmf
     if !isempty(delay_uncertain)
-        delay_params = Vector{Any}(undef, length(delay_uncertain))
-        for (ci, ud) in enumerate(delay_uncertain)
-            delay_params[ci] ~ _param_prior(ud)
-            if delay_prior_weight != 1
-                Turing.@addlogprob! (delay_prior_weight - 1) *
-                    _prior_logpdf(ud, delay_params[ci])
-            end
+        delay_params ~ _joint_prior(delay_uncertain)
+        if delay_prior_weight != 1
+            Turing.@addlogprob! (delay_prior_weight - 1) *
+                logpdf(_joint_prior(delay_uncertain), delay_params)
         end
         delay_pmf = _uncertain_pmf(delay_uncertain, delay_params, delay_fixed_pmf)
     end
@@ -876,7 +869,7 @@ truncation PMF `trunc_fixed_pmf` (from delay 0) is fixed.
             Turing.@addlogprob! (prior_weight - 1) *
                 _prior_logpdf(trunc, trunc_params)
         end
-        _uncertain_pmf([trunc], [trunc_params], trunc_fixed_pmf)
+        _uncertain_pmf((trunc,), trunc_params, trunc_fixed_pmf)
     end
     max_trunc = length(trunc_pmf) - 1
 
@@ -1256,8 +1249,18 @@ R_to_growth(R, gt_pmf) = growth(Recurrence(gt_pmf), R).rate
 # keeps their types concrete, so Bijectors builds the transform with a
 # specialised method; a vector of mixed prior types costs about a fifth of
 # the log density.
-_param_prior(ud::UncertainDistribution) =
-    Distributions.ProductDistribution(ud.param_priors)
+_param_prior(ud::UncertainDistribution) = _joint_prior((ud,))
+
+# The priors of several uncertain distributions as one product, parameters
+# in order. The priors stay in tuples so that their types are known to the
+# compiler, which reverse-mode AD relies on.
+_joint_prior(uncertain::Tuple) = Distributions.ProductDistribution(
+    _all_priors(uncertain)
+)
+_all_priors(::Tuple{}) = ()
+function _all_priors(uncertain::Tuple)
+    return (first(uncertain).param_priors..., _all_priors(Base.tail(uncertain))...)
+end
 
 # Log density of an uncertain distribution's parameter priors.
 _prior_logpdf(ud::UncertainDistribution, θ) =
@@ -1286,11 +1289,29 @@ function _uncertain_pmf(uncertain::Tuple, θs::Tuple, fixed_pmf, post)
     return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
 end
 
+# The same for the parameters of all the uncertain distributions in one
+# vector, as they are sampled.
+function _uncertain_pmf(
+        uncertain::Tuple, θ::AbstractVector, fixed_pmf, post = identity
+    )
+    pmf_at(x) = post(_composite_pmf(uncertain, _split_params(x, uncertain), fixed_pmf))
+    θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
+    return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
+end
+_split_params(x, ::Tuple{}, o = 0) = ()
+function _split_params(x, uncertain::Tuple{Any, Vararg}, o = 0)
+    n = length(first(uncertain).param_priors)
+    return (x[(o + 1):(o + n)], _split_params(x, Base.tail(uncertain), o + n)...)
+end
+
 # Recursion over the tuples keeps every type known to the compiler.
 _composite_pmf(::Tuple{}, ::Tuple{}, pmf) = pmf
 function _composite_pmf(uncertain::Tuple, θs::Tuple, pmf)
     ud = first(uncertain)
-    delay = discretise_ad(ud.constructor(first(θs)...), Int(ud.max))
+    θ = first(θs)
+    # A tuple of known length keeps the constructor's return type known.
+    args = ntuple(i -> θ[i], Val(length(ud.param_priors)))
+    delay = discretise_ad(ud.constructor(args...), Int(ud.max))
     return _composite_pmf(
         Base.tail(uncertain), Base.tail(θs), _convolve_pmfs(pmf, delay)
     )
@@ -1321,7 +1342,8 @@ function _pmf_chain_rule(
         entry = _pmf_cache_entry(f, x, uncertain, post)
         cache[fixed_pmf] = entry
     end
-    return _with_model_partials(entry.values, entry.jacobian, θ)
+    # The cache holds untyped entries, so the result type is asserted.
+    return _with_model_partials(entry.values, entry.jacobian, θ)::Vector{eltype(θ)}
 end
 
 function _pmf_cache_entry(f, x, uncertain, post)

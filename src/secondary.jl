@@ -106,7 +106,7 @@ function estimate_secondary(
     model = secondary_model(
         sec_data.primary,
         sec_data.secondary[(burn_in + 1):end],
-        delay_uncertain,
+        Tuple(delay_uncertain),
         delay_fixed_pmf,
         delay_prior_weight,
         n_obs,
