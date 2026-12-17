@@ -383,7 +383,9 @@ Generative process:
         # initial Rt, R[1], below.
         R_mean ~ Turing.FlatPos(0.0)
 
-        gp_term = nothing
+        # A plain vector of zeros, not `nothing`, so that the type of each
+        # term is the same whether or not it is used (Enzyme rejects unions).
+        gp_values = zeros(total_times)
         if use_gp
             gp_alpha ~ truncated(gp_alpha_prior; lower = 0.0)
             gp_rho ~ truncated(gp_ls_prior; lower = 0.0)
@@ -395,21 +397,20 @@ Generative process:
                 gp_n_basis, gp_boundary,
                 gp_alpha, rescaled_rho, gp_kernel, gp_matern_order
             )
-            gp_term = (rt_design.gp, spd_weights .* gp_z)
+            gp_values = rt_design.gp * (spd_weights .* gp_z)
         end
 
-        bp_term = nothing
+        bp_values = zeros(total_times)
         if bp_n > 0
             bp_sd ~ truncated(Normal(0.0, 0.1); lower = 0.0)
             bp_effects ~ filldist(Normal(0.0, bp_sd), bp_n)
-            bp_term = (rt_design.bp, bp_effects)
+            bp_values = rt_design.bp * bp_effects
         end
 
         # log Rt is linear in the GP coefficients and breakpoint effects;
         # the design matrices centre the paths so that the mean of log Rt
         # over the observed window is log(R_mean).
-        log_R = fill(log(R_mean), total_times) .+ _term_values(gp_term) .+
-            _term_values(bp_term)
+        log_R = fill(log(R_mean), total_times) .+ gp_values .+ bp_values
 
         # Prior on R[1]. The sampler moves on R_mean, whose positivity
         # transform already contributes log(R_mean), so the Jacobian of the
@@ -667,10 +668,6 @@ _poisson_loglik(cases::AbstractVector{Int}, reports::AbstractVector) =
 # ── Observation scaling ──────────────────────────────────────────────────
 
 # ── Linear predictor of log Rt ──────────────────────────────────────────
-
-# Each term of log Rt is `nothing` or a (design matrix, coefficients) pair.
-_term_values(::Nothing) = 0.0
-_term_values((A, c)) = A * c
 
 # Design matrices of the GP and breakpoint terms of log Rt over
 # `total_times` days. A non-stationary GP enters as the cumulative sum of
