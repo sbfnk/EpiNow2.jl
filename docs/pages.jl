@@ -30,9 +30,11 @@
 pages = [
     "Home" => "index.md",
     "Tutorials" => [
-        "Overview" => "getting-started/index.md",
-        "Estimating Rt and forecasting" => "getting-started/tutorials/estimate-infections-workflow.md",
-        "Multiple data streams" => "getting-started/tutorials/secondary.md",
+        "Overview" => "tutorials/index.md",
+        "Getting started" => [
+            "Estimating Rt and forecasting" => "tutorials/getting-started/estimate-infections-workflow.md",
+            "Multiple data streams" => "tutorials/getting-started/secondary.md",
+        ],
     ],
     "Reference" => [
         "Public API" => "lib/public.md",
