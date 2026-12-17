@@ -1,4 +1,4 @@
-# EpiNow2.jl <img src="docs/src/assets/logo.svg" width="150" alt="EpiNow2 logo" align="right">
+# EpiNow2.jl <picture align="right"><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="EpiNow2 logo" align="right"></picture>
 
 <!-- badges:start -->
 | **Documentation** | **Build Status** | **Code Quality** | **License & DOI** | **Downloads** |

@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440" role="img" aria-label="EpiNow2.jl logo">
   <title>EpiNow2.jl logo</title>
-  <desc>Echoes the EpiNow2 R package hex: reported cases as grey bars, an estimated past in emerald, a nowcast in sky blue and a widening forecast in violet. Mid-tone colours read on light and dark backgrounds.</desc>
-  <polygon points="200,30 364.5,125 364.5,315 200,410 35.5,315 35.5,125" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linejoin="round" opacity="0.8"/>
+  <desc>Echoes the EpiNow2 R package hex: reported cases as grey bars, an estimated past in emerald, a nowcast in sky blue and a widening forecast in violet. Light-mode variant, see logo-dark.svg.</desc>
+  <polygon points="200,30 364.5,125 364.5,315 200,410 35.5,315 35.5,125" fill="none" stroke="#7c3aed" stroke-width="5" stroke-linejoin="round" opacity="0.8"/>
 
   <!-- Reported cases -->
-  <g fill="#94a3b8" opacity="0.7">
+  <g fill="#94a3b8" opacity="0.8">
     <rect x="62.0" y="319.0" width="11" height="11.0" rx="2"/>
     <rect x="77.4" y="314.6" width="11" height="15.4" rx="2"/>
     <rect x="92.8" y="308.0" width="11" height="22.0" rx="2"/>
@@ -35,6 +35,6 @@
   <path d="M 245,258 C 275,270 305,285 340,300 L 340,215 C 305,225 275,235 245,230 Z" fill="#8b5cf6" opacity="0.3"/>
   <path d="M 245,258 C 275,265 305,275 340,262" fill="none" stroke="#8b5cf6" stroke-width="4" stroke-linecap="round"/>
 
-  <text x="200" y="120" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="600" fill="#71809a" text-anchor="middle">EpiNow2</text>
-  <text x="200" y="352" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="400" fill="#8090a6" text-anchor="middle">.jl</text>
+  <text x="200" y="120" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="600" fill="#475569" text-anchor="middle">EpiNow2</text>
+  <text x="200" y="352" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="400" fill="#64748b" text-anchor="middle">.jl</text>
 </svg>
