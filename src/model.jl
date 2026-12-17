@@ -332,7 +332,7 @@ Generative process:
         gt_uncertain::Tuple,
         delay_uncertain::Tuple,
         # Truncation adjustment
-        trunc_rev_cmf::Union{AbstractVector{Float64}, Nothing},
+        trunc_pmf::Union{AbstractVector{Float64}, Nothing},
         trunc_uncertain::Union{UncertainDistribution, Nothing},
         # Likelihood weight (power-likelihood tempering)
         obs_weight::Float64,
@@ -550,21 +550,19 @@ Generative process:
             Turing.@addlogprob! (trunc_prior_weight - 1) *
                 _prior_logpdf(trunc_uncertain, trunc_params)
         end
-        trunc_rev_cmf = _uncertain_pmf(
-            (trunc_uncertain,), trunc_params, trunc_fixed_pmf,
-            reverse ∘ cumsum
+        trunc_pmf = _uncertain_pmf(
+            (trunc_uncertain,), trunc_params, trunc_fixed_pmf
         )
     end
 
     # As in R, truncation only enters the likelihood: the reports returned
     # stay untruncated, and only observed days are truncated.
     obs_reports = expected_reports
-    if !isnothing(trunc_rev_cmf)
-        # The last observed days are scaled by the reversed CMF, other days by one.
-        n_scaled = min(n_times, length(trunc_rev_cmf))
+    if !isnothing(trunc_pmf)
+        # Each observed day is scaled by the share of its reports made by the
+        # end of the data, and forecast days by one.
         scale = vcat(
-            ones(n_times - n_scaled),
-            trunc_rev_cmf[(end - n_scaled + 1):end],
+            _reported_share(trunc_pmf, n_times),
             ones(length(expected_reports) - n_times)
         )
         obs_reports = expected_reports .* scale
@@ -996,13 +994,12 @@ function assemble_model(
     trunc_uncertain = isempty(trunc_uncertain_parts) ? nothing :
         only(trunc_uncertain_parts)
     trunc_fixed_pmf = _fixed_pmf(truncation.dist)
-    trunc_rev_cmf = if trunc_uncertain !== nothing
+    trunc_pmf = if trunc_uncertain !== nothing
         nothing  # model will compute from sampled params
     elseif truncation.dist isa Dirac && truncation.dist.value == 0.0
         nothing  # no truncation
     else
-        trunc_pmf = discretise(truncation.dist).pmf
-        reverse(cumsum(trunc_pmf))
+        discretise(truncation.dist).pmf
     end
 
     # Seeding time as R's `get_seeding_time()`: the rounded sum of the delay
@@ -1128,7 +1125,7 @@ function assemble_model(
         obs_scale_prior,
         Tuple(gt_uncertain),
         Tuple(delay_uncertain),
-        trunc_rev_cmf,
+        trunc_pmf,
         trunc_uncertain,
         obs.likelihood ? obs.weight : 0.0,
         bp_n,
