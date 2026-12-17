@@ -1,8 +1,8 @@
 # # Forecasting multiple data streams
 #
-# This tutorial demonstrates how to use EpiNow2.jl to forecast multiple
-# epidemiological outcomes — for example, cases and hospitalisations — by
-# combining `estimate_infections()` with `estimate_secondary()`.
+# This tutorial is for users who want to forecast two linked outcomes, such as cases and hospitalisations.
+# It combines `estimate_infections()` with `estimate_secondary()`.
+# It assumes you have read the Rt estimation and forecasting tutorial.
 #
 # ## Setup
 
@@ -14,9 +14,8 @@ nothing #hide
 
 # ## Data
 #
-# We use the example case data and simulate a hospitalisation time series,
-# assuming 10% of cases are hospitalised with a log-normal delay (mean ~7
-# days).
+# We use the example case data and simulate a hospitalisation time series.
+# We assume 10% of cases are hospitalised with a log-normal delay (mean about 7 days).
 
 pkgdir = dirname(dirname(pathof(EpiNow2)))
 cases_df = CSV.read(
@@ -56,9 +55,8 @@ fig
 
 # ## Estimating infections
 #
-# We first estimate infections and forecast cases using
-# `estimate_infections()`. We use the confirmed cases and specify the
-# generation time, incubation period, and reporting delay.
+# We first estimate infections and forecast cases using `estimate_infections()`.
+# We use the confirmed cases and specify the generation time, incubation period and reporting delay.
 
 generation_time = UncertainDistribution(
     (shape, rate) -> Gamma(max(1.0e-6, shape), max(1.0e-6, 1 / rate)),
@@ -90,8 +88,7 @@ est
 
 # ## Estimating the secondary relationship
 #
-# We use `estimate_secondary()` to learn the delay and scaling between cases
-# and hospitalisations.
+# We use `estimate_secondary()` to learn the delay and scaling between cases and hospitalisations.
 
 sec_data = DataFrame(
     date = df.date,
@@ -111,8 +108,7 @@ sec
 
 # ## Visualising results
 #
-# We combine the case forecast from `estimate_infections()` with the
-# fitted secondary relationship to show both data streams.
+# We combine the case forecast from `estimate_infections()` with the fitted secondary relationship to show both data streams.
 
 fig = Figure(size = (600, 600))
 
@@ -162,8 +158,7 @@ fig
 
 # ### Fitted parameters
 #
-# The fraction of cases that become hospitalisations and the delay
-# parameters:
+# These are the fraction of cases that become hospitalisations and the delay parameters.
 
 params = get_parameters(sec)
 param_summary = DataFrame(
