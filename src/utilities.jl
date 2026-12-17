@@ -401,7 +401,6 @@ function simulate_infections(
     sorted = sort(R_trajectory, :date)
     dates = Date.(sorted.date)
     R_vals = Float64.(sorted.R)
-    n = length(dates)
 
     gt_pmf = _drop_zero_delay(
         discretise(_require_fixed(generation_time.dist, "`generation_time`")).pmf
@@ -410,19 +409,18 @@ function simulate_infections(
     gt_len = length(gt_pmf)
 
     seeding_time = max(gt_len - 1, 1)
-    growth = R_to_growth(R_vals[1], gt_pmf)
+    r = R_to_growth(R_vals[1], gt_pmf)
     initial = [
-        initial_infections * exp(growth * (s - seeding_time))
+        initial_infections * exp(r * (s - seeding_time))
             for s in 1:seeding_time
     ]
 
-    run = if pop > 0
+    new_infections = if pop > 0
         _depleted_renewal(gt_pmf, R_vals, initial, pop, 1.0).y
     else
         Recurrence(gt_pmf)(R_vals; history = initial)
     end
-    post_seed = run
-    infections = vcat(initial, run)
+    infections = vcat(initial, new_infections)
 
     expected_reports = Convolution(delay_pmf)(infections)[(seeding_time + 1):end]
 
@@ -435,7 +433,7 @@ function simulate_infections(
         [max(0, rand(Poisson(max(r, 1.0e-6)))) for r in expected_reports]
     end
 
-    return DataFrame(date = dates, infections = post_seed, reports = reports)
+    return DataFrame(date = dates, infections = new_infections, reports = reports)
 end
 
 """
@@ -504,14 +502,11 @@ function forecast_infections(
 
     for (si, gq) in enumerate(gqs)
         inf_history = Float64.(gq.infections)
-        n_hist = length(inf_history)
 
         new_infections = Recurrence(gt_pmf)(R_vals; history = inf_history)
         expected = Convolution(delay_pmf)(new_infections)
 
-        for t in 1:n_forecast
-            mat[t, si] = expected[t]
-        end
+        mat[:, si] = expected[1:n_forecast]
     end
 
     return _matrix_to_summary(mat, forecast_dates, CrIs)

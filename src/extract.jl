@@ -349,12 +349,12 @@ function build_result(
     rt_df = _summarise_gq(fit, :R, dates, CrIs)
     rt_unadjusted = _summarise_gq(fit, :R_unadjusted, dates, CrIs)
 
-    growth = _compute_growth_rate(fit, dates, CrIs)
+    growth_rate = _compute_growth_rate(fit, dates, CrIs)
 
     return EstimateInfectionsResult(
         fit, args, data,
         infections, reports, reports_expected, rt_df, rt_unadjusted,
-        growth, elapsed,
+        growth_rate, elapsed,
     )
 end
 
@@ -393,10 +393,7 @@ function _gq_matrix(fit::EpiNow2Fit, field::Symbol, dates::Vector{Date})
 
     mat = Matrix{Float64}(undef, n_dates, n_samples)
     for (i, gq) in enumerate(gqs)
-        vals = gq[field]
-        for t in 1:n_dates
-            mat[t, i] = Float64(vals[t])
-        end
+        mat[:, i] = Float64.(gq[field][1:n_dates])
     end
     return (mat, dates[1:n_dates])
 end
@@ -504,11 +501,8 @@ function _compute_growth_rate(
 
     mat = Matrix{Float64}(undef, n_growth, n_samples)
     for (i, gq) in enumerate(gqs)
-        inf = gq[:infections]
-        for t in 1:n_growth
-            mat[t, i] = log(max(Float64(inf[t + 1]), 1.0e-10)) -
-                log(max(Float64(inf[t]), 1.0e-10))
-        end
+        inf = Float64.(gq[:infections][1:n_dates])
+        mat[:, i] = diff(log.(max.(inf, 1.0e-10)))
     end
 
     return _matrix_to_summary(mat, dates[2:n_dates], CrIs)
