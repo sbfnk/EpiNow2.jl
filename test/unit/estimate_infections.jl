@@ -627,3 +627,21 @@ end
     end
     @test all(d -> d[@varname(trunc_params)][2] >= 0.01, draws)
 end
+
+@testitem "forecast_infections continues from the observed infections" setup = [TestSetup] begin
+    data = _test_data()
+    gt = gt_opts(LogNormal(1.6, 0.5))
+    delays = delay_opts(LogNormal(1.5, 0.5))
+    result = estimate_infections(
+        data;
+        generation_time = gt, delays = delays,
+        obs = obs_opts(week_effect = false),
+        inference = _fast_inference(), verbose = false
+    )
+    R = DataFrame(date = data.date[end] .+ Day.(1:5), R = fill(1.0, 5))
+    fc = forecast_infections(result, R; generation_time = gt, delays = delays)
+    last_reports = result.reports_expected.median[nrow(data)]
+    # The first forecast day is continuous with the fit, not a restart
+    # from zero infections.
+    @test fc.median[1] > 0.5 * last_reports
+end

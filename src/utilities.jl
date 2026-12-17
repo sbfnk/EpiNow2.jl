@@ -504,7 +504,7 @@ function forecast_infections(
         inf_history = Float64.(gq.infections)
 
         new_infections = Recurrence(gt_pmf)(R_vals; history = inf_history)
-        expected = Convolution(delay_pmf)(new_infections)
+        expected = Convolution(delay_pmf)(new_infections; history = inf_history)
 
         mat[:, si] = expected[1:n_forecast]
     end
