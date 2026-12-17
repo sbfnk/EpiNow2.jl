@@ -86,49 +86,6 @@ end
     end
 end
 
-@testitem "the fused likelihood has the gradient of its composition" setup = [TestSetup] begin
-    using ForwardDiff, Random
-    Random.seed!(2)
-    seeding, n, n_R, n_gt, n_delay, n_gp, n_bp = 14, 60, 74, 14, 29, 8, 5
-    gp_design, bp_design = randn(n_R, n_gp), randn(n_R, n_bp)
-    cases = rand(0:200, n)
-    cases[5] = 0
-    # Every input depends on the parameters, so all have partials.
-    function inputs(x)
-        offset = 0
-        take(k) = (offset += k; x[(offset - k + 1):offset])
-        log_R = EpiNow2.LogLinearRt(
-            take(1)[1], (gp_design, take(n_gp)), (bp_design, take(n_bp) ./ 5), n_R
-        )
-        initial = exp.(take(seeding))
-        gt = abs.(take(n_gt))
-        delay = abs.(take(n_delay))
-        multiplier = exp.(take(n) ./ 3)
-        φ = exp(take(1)[1])
-        return log_R, initial, gt ./ sum(gt), delay ./ sum(delay), multiplier, φ
-    end
-    composed(x) = invoke(
-        EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, inputs(x)..., cases, n
-    )
-    fused(x) = EpiNow2._renewal_negbin_loglik(inputs(x)..., cases, n)
-    x = 0.3 .* randn(1 + n_gp + n_bp + seeding + n_gt + n_delay + n + 1)
-    @test fused(x) ≈ composed(x)
-    @test ForwardDiff.gradient(fused, x) ≈ ForwardDiff.gradient(composed, x)
-
-    # Inputs without partials (a fixed delay or no truncation) and no
-    # breakpoints.
-    log_R, initial, gt, delay, multiplier, φ = inputs(x)
-    scaled(f) = y -> f(
-        EpiNow2.LogLinearRt(y[1], log_R.gp, nothing, n_R),
-        initial, gt, delay, multiplier, φ, cases, n
-    )
-    @test ForwardDiff.gradient(scaled(EpiNow2._renewal_negbin_loglik), [1.1]) ≈
-        ForwardDiff.gradient(
-        scaled((a...) -> invoke(EpiNow2._renewal_negbin_loglik, NTuple{8, Any}, a...)),
-        [1.1]
-    )
-end
-
 @testitem "model gradients match finite differences with every observation step" setup = [TestSetup] begin
     using ForwardDiff, Random
     dynamicppl = EpiNow2.Turing.DynamicPPL

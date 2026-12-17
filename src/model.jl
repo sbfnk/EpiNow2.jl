@@ -7,73 +7,14 @@
 # Core mathematical components (AD-safe)
 # ══════════════════════════════════════════════════════════════════════════
 
-# Temporary switch for the prototype benchmarks: `false` runs the original
-# hand-written loops and, under ForwardDiff, the fused likelihood.
-const _USE_CR = Ref(true)
-const _FUSE = Ref(true)
-
-# ── Discrete convolution ─────────────────────────────────────────────────
-
 """
     convolve(signal, kernel)
 
 Discrete convolution of a time series with a delay kernel (PMF).
-Returns a vector of the same length as `signal`. Compatible with ForwardDiff.
+Returns a vector of the same length as `signal`.
 """
-function convolve(signal::AbstractVector, kernel::AbstractVector)
-    _USE_CR[] && return Convolution(kernel)(signal)
-    n = length(signal)
-    k = length(kernel)
-    T = promote_type(eltype(signal), eltype(kernel))
-    out = Vector{T}(undef, n)
-    for t in 1:n
-        acc = zero(T)
-        for j in 1:min(t, k)
-            acc = muladd(signal[t - j + 1], kernel[j], acc)
-        end
-        out[t] = acc
-    end
-    return out
-end
-
-# ── Renewal equation ─────────────────────────────────────────────────────
-
-"""
-    renewal_infections(R, initial_infections, gt_pmf, n_times)
-
-Generate infections via the renewal equation. Pre-allocates
-the output vector and fills sequentially. Compatible with ForwardDiff.
-"""
-function renewal_infections(
-        R::AbstractVector,
-        initial_infections::AbstractVector,
-        gt_pmf::AbstractVector,
-        n_times::Int
-    )
-    if _USE_CR[]
-        run = Recurrence(gt_pmf)(
-            view(R, 1:n_times); history = initial_infections
-        )
-        return vcat(initial_infections, run)
-    end
-    seeding_time = length(initial_infections)
-    total = seeding_time + n_times
-    gt_len = length(gt_pmf)
-
-    T = promote_type(eltype(R), eltype(initial_infections), eltype(gt_pmf))
-    infections = Vector{T}(undef, total)
-    infections[1:seeding_time] .= initial_infections
-
-    for t in (seeding_time + 1):total
-        infectiousness = zero(T)
-        for s in 1:min(t - 1, gt_len)
-            infectiousness = muladd(infections[t - s], gt_pmf[s], infectiousness)
-        end
-        infections[t] = R[t - seeding_time] * infectiousness
-    end
-
-    return infections
-end
+convolve(signal::AbstractVector, kernel::AbstractVector) =
+    Convolution(kernel)(signal)
 
 # ── HSGP: Hilbert space Gaussian process approximation ───────────────────
 
@@ -354,7 +295,6 @@ Generative process:
         pop::Float64,
         pop_prior::Union{Distribution, Nothing},
         pop_period::PopPeriod,
-        pop_floor::Float64,
         n_non_horizon::Int,
         pop_start::Int,
         # Priors (passed from options)
@@ -424,7 +364,6 @@ Generative process:
         )
     end
 
-    fuse = false
     if use_rt
         # ── Rt ───────────────────────────────────────────────────────
         # The sampled intercept is the mean of log Rt over the observed
@@ -458,26 +397,18 @@ Generative process:
         # log Rt is linear in the GP coefficients and breakpoint effects;
         # the design matrices centre the paths so that the mean of log Rt
         # over the observed window is log(R_mean).
-        log_R_linear = LogLinearRt(log(R_mean), gp_term, bp_term, total_times)
-
-        # Under ForwardDiff the likelihood is computed in one step from the
-        # linear predictor of log Rt (`_renewal_negbin_loglik`). The steps
-        # from Rt to the reports then only fill the returned quantities,
-        # which a gradient does not use, so they are skipped.
-        fuse = _FUSE[] && R_mean isa ForwardDiff.Dual && pop == 0 &&
-            isnothing(pop_prior) && obs_family == negbin && !any(accumulate)
-        log_R = fuse ? nothing : _log_rt(log_R_linear)
-        log_R1 = _log_rt_at(log_R_linear, 1)
+        log_R = fill(log(R_mean), total_times) .+ _term_values(gp_term) .+
+            _term_values(bp_term)
 
         # Prior on R[1]. The sampler moves on R_mean, whose positivity
         # transform already contributes log(R_mean), so the Jacobian of the
         # map to R[1] is log(R[1]) - log(R_mean).
-        Turing.@addlogprob! logpdf(rt_prior, exp(log_R1)) +
-            log_R1 - log(R_mean)
+        Turing.@addlogprob! logpdf(rt_prior, exp(log_R[1])) +
+            log_R[1] - log(R_mean)
 
         # ── Initial conditions (seeding) ─────────────────────────────
         log_initial_infections ~ Normal(initial_infections_guess, 2.0)
-        growth = R_to_growth(exp(log_R1), gt_pmf)
+        growth = R_to_growth(exp(log_R[1]), gt_pmf)
         if use_obs_scale
             frac_observed ~ obs_scale_prior
         end
@@ -489,7 +420,7 @@ Generative process:
                 for s in 1:seeding_time
         ]
 
-        R = fuse ? nothing : exp.(log_R)
+        R = exp.(log_R)
 
         # ── Generate infections (renewal equation) ───────────────────
         # Sample population if uncertain
@@ -497,7 +428,7 @@ Generative process:
             pop ~ pop_prior
         end
 
-        if pop > 0 && _USE_CR[]
+        if pop > 0
             # Depletion as a hazard on the susceptible pool, switched on
             # after `pop_start` days for `pop_forecast`.
             free_days = pop_period == pop_all ? 0 : min(pop_start, total_times)
@@ -508,7 +439,7 @@ Generative process:
                     record = Pressure()
                 ) : (; y = similar(R, 0), pressure = similar(R, 0))
             seen = vcat(initial_infections, run.y)
-            pool = Depletion(pop, Hazard(false); pools = (; S = pop - sum(seen)))
+            pool = Depletion(pop, Hazard(false); pools = (; S = max(pop - sum(seen), 0)))
             depleted = Recurrence(gt_pmf; modifiers = (pool,))(
                 view(R, (free_days + 1):total_times); history = seen,
                 record = Pressure()
@@ -520,46 +451,16 @@ Generative process:
             # 1e-5 floor).
             R_adjusted = run_infections ./
                 (1.0e-5 .+ vcat(run.pressure, depleted.pressure))
-        elseif pop > 0
-            # SIR-like depletion: infections = S * (1 - exp(-R * infectiousness / S))
-            gt_len = length(gt_pmf)
-            T = promote_type(eltype(R), eltype(initial_infections), eltype(gt_pmf))
-            all_infections = Vector{T}(undef, seeding_time + total_times)
-            all_infections[1:seeding_time] .= initial_infections
-            cum_inf = sum(initial_infections)
-            # The depletion-adjusted Rt is the realised ratio of new
-            # infections to infectiousness, as in R's calculate_Rt (with its
-            # 1e-5 floor). R itself is the transmission Rt assuming a fully
-            # susceptible population (R's R / R_unadjusted split).
-            R_adjusted = Vector{T}(undef, total_times)
-
-            for s in 1:total_times
-                t = seeding_time + s
-                infectiousness = sum(
-                    all_infections[t - j] * gt_pmf[j]
-                        for j in 1:min(t - 1, gt_len)
-                )
-                use_pop = (pop_period == pop_all) ||
-                    (pop_period == pop_forecast && s > pop_start)
-                if use_pop
-                    susceptible = max(pop_floor, pop - cum_inf)
-                    exp_adj = exp(-R[s] * infectiousness / susceptible)
-                    all_infections[t] = susceptible * max(0.0, 1.0 - exp_adj)
-                else
-                    all_infections[t] = R[s] * infectiousness
-                end
-                R_adjusted[s] = all_infections[t] / (1.0e-5 + infectiousness)
-                cum_inf += all_infections[t]
-            end
         else
-            all_infections = fuse ? nothing : renewal_infections(
-                    R, initial_infections, gt_pmf, total_times
-                )
+            all_infections = vcat(
+                initial_infections,
+                Recurrence(gt_pmf)(R; history = initial_infections)
+            )
             R_adjusted = R
         end
 
         # Extract post-seeding infections
-        infections = fuse ? nothing : all_infections[(seeding_time + 1):end]
+        infections = all_infections[(seeding_time + 1):end]
     else
         # ── Back-calculation (deconvolution without Rt) ──────────────
         # GP noise applied to shifted cases to recover infections
@@ -618,22 +519,17 @@ Generative process:
     end
 
     # ── Map to expected reports ──────────────────────────────────────
-    if fuse
-        expected_reports = nothing
-    else
-        # Convolve all infections, seeding period included, and keep the reports after it
-        expected_reports = convolve(all_infections, delay_pmf)[(seeding_time + 1):end]
-    end
+    # Convolve all infections, seeding period included, and keep the reports
+    # after it.
+    expected_reports = Convolution(delay_pmf)(all_infections)[(seeding_time + 1):end]
 
     # ── Day-of-week effect ───────────────────────────────────────────
     if use_week_effect
         week_effect ~ Dirichlet(fill(1.0, week_length))
         scaled_effect = week_effect .* week_length
-        if !fuse
-            expected_reports = apply_day_of_week(
-                expected_reports, scaled_effect, start_day, total_times
-            )
-        end
+        expected_reports = apply_day_of_week(
+            expected_reports, scaled_effect, start_day, total_times
+        )
     end
 
     # ── Observation scale (fraction reported) ────────────────────────
@@ -641,9 +537,7 @@ Generative process:
         if !use_rt
             frac_observed ~ obs_scale_prior
         end
-        if !fuse
-            expected_reports = expected_reports .* frac_observed
-        end
+        expected_reports = expected_reports .* frac_observed
     end
 
     # ── Truncation adjustment ─────────────────────────────────────
@@ -662,7 +556,7 @@ Generative process:
     # As in R, truncation only enters the likelihood: the reports returned
     # stay untruncated, and only observed days are truncated.
     obs_reports = expected_reports
-    if !isnothing(trunc_rev_cmf) && !fuse
+    if !isnothing(trunc_rev_cmf)
         obs_reports = [
             expected_reports[t] * _trunc_factor(trunc_rev_cmf, n_times, t)
                 for t in 1:length(expected_reports)
@@ -689,20 +583,8 @@ Generative process:
             obs_dispersion_prior; lower = 0.0
         )
         φ = 1.0 / reporting_overdispersion^2
-        if fuse
-            multiplier = _obs_multiplier(
-                use_week_effect ? scaled_effect : nothing, start_day,
-                use_obs_scale ? frac_observed : nothing, trunc_rev_cmf,
-                n_times
-            )
-            Turing.@addlogprob! obs_weight * _renewal_negbin_loglik(
-                log_R_linear, initial_infections, gt_pmf, delay_pmf, multiplier, φ,
-                cases, n_times
-            )
-        else
-            Turing.@addlogprob! obs_weight *
-                _negbin2_loglik(cases, obs_reports, φ, n_times)
-        end
+        Turing.@addlogprob! obs_weight *
+            _negbin2_loglik(cases, obs_reports, φ, n_times)
     else  # poisson
         for t in 1:n_times
             μ = max(obs_reports[t], 1.0e-6)
@@ -776,20 +658,6 @@ end
 
 # ── Observation scaling ──────────────────────────────────────────────────
 
-# Scaling of the expected reports on each of the `n` observed days by the
-# day-of-week effect, the fraction observed and truncation, each of which
-# may be `nothing`.
-function _obs_multiplier(week_effect, start_day, frac_observed, trunc_rev_cmf, n)
-    return [
-        _week_factor(week_effect, start_day, t) * something(frac_observed, 1.0) *
-            _trunc_factor(trunc_rev_cmf, n, t)
-            for t in 1:n
-    ]
-end
-
-_week_factor(::Nothing, start_day, t) = 1.0
-_week_factor(effect, start_day, t) = effect[mod1(start_day + t - 1, 7)]
-
 # Truncation scaling of day `t` of `n` observed days.
 _trunc_factor(::Nothing, n, t) = 1.0
 function _trunc_factor(rev_cmf, n, t)
@@ -800,28 +668,9 @@ end
 
 # ── Linear predictor of log Rt ──────────────────────────────────────────
 
-# log Rt = intercept + A_gp * c_gp + A_bp * c_bp, where each term is
-# `nothing` or a (design matrix, coefficients) pair.
-struct LogLinearRt{T, G, B}
-    intercept::T
-    gp::G
-    bp::B
-    n::Int
-end
-
+# Each term of log Rt is `nothing` or a (design matrix, coefficients) pair.
 _term_values(::Nothing) = 0.0
 _term_values((A, c)) = A * c
-_term_at(::Nothing, t) = 0.0
-_term_at((A, c), t) = LinearAlgebra.dot(view(A, t, :), c)
-_primal_term(::Nothing) = nothing
-_primal_term((A, c)) = (A, ForwardDiff.value.(c))
-
-_log_rt(x::LogLinearRt) =
-    fill(x.intercept, x.n) .+ _term_values(x.gp) .+ _term_values(x.bp)
-_log_rt_at(x::LogLinearRt, t) = x.intercept + _term_at(x.gp, t) + _term_at(x.bp, t)
-_primal(x::LogLinearRt) = LogLinearRt(
-    ForwardDiff.value(x.intercept), _primal_term(x.gp), _primal_term(x.bp), x.n
-)
 
 # Design matrices of the GP and breakpoint terms of log Rt over
 # `total_times` days. A non-stationary GP enters as the cumulative sum of
@@ -848,147 +697,6 @@ function _rt_design(
         nothing
     end
     return (; gp, bp)
-end
-
-# ── Renewal to likelihood in one step ───────────────────────────────────
-
-"""
-    _renewal_negbin_loglik(log_R, initial_infections, gt_pmf, delay_pmf,
-                           multiplier, φ, cases, n)
-
-Negative binomial log likelihood of the first `n` cases, with means from
-the renewal equation with Rt `exp.(_log_rt(log_R))`, the delay convolution
-and a per-day `multiplier` (day of week, fraction observed, truncation):
-the same as composing `renewal_infections`, `convolve` and
-`_negbin2_loglik`.
-"""
-function _renewal_negbin_loglik(
-        log_R, initial_infections, gt_pmf, delay_pmf,
-        multiplier, φ, cases, n
-    )
-    seeding_time = length(initial_infections)
-    R = exp.(_log_rt(log_R))
-    infections = renewal_infections(R, initial_infections, gt_pmf, n)
-    reports = convolve(infections, delay_pmf)[(seeding_time + 1):end]
-    return _negbin2_loglik(cases, reports .* multiplier[1:n], φ, n)
-end
-
-# With ForwardDiff, every intermediate vector would hold one partial per
-# model parameter. Computing the likelihood on plain numbers and its
-# gradient by a hand-written reverse pass leaves a single dot product per
-# input for the partials.
-function _renewal_negbin_loglik(
-        log_R::LogLinearRt{<:ForwardDiff.Dual{T}},
-        initial_infections, gt_pmf, delay_pmf, multiplier, φ, cases, n
-    ) where {T}
-    v = ForwardDiff.value
-    Rv = exp.(_log_rt(_primal(log_R)))
-    ll, dR, dinit, dg, dd, dm, dφ = _renewal_negbin_adjoint(
-        Rv, v.(initial_infections), v.(gt_pmf), v.(delay_pmf),
-        v.(multiplier), v(φ), cases, n
-    )
-    dlog_R = dR .* Rv
-    partials = sum(dlog_R) * ForwardDiff.partials(log_R.intercept)
-    for term in (log_R.gp, log_R.bp)
-        isnothing(term) && continue
-        partials = _add_partials(partials, term[1]' * dlog_R, term[2])
-    end
-    partials = _add_partials(partials, dinit, initial_infections)
-    partials = _add_partials(partials, dg, gt_pmf)
-    partials = _add_partials(partials, dd, delay_pmf)
-    partials = _add_partials(partials, dm, view(multiplier, 1:n))
-    partials = _add_partials(partials, dφ, φ)
-    return ForwardDiff.Dual{T}(ll, partials)
-end
-
-# Log likelihood and its gradient with respect to each input, for the
-# composition in `_renewal_negbin_loglik`, on plain numbers.
-function _renewal_negbin_adjoint(Rv, initv, g, d, m, φv, cases, n::Int)
-    s = length(initv)
-    G, K = length(g), length(d)
-    N = s + n
-    @assert length(Rv) >= n && length(m) >= n && length(cases) >= n
-
-    # Forward pass: renewal, convolution, likelihood.
-    I = Vector{Float64}(undef, N)
-    I[1:s] .= initv
-    infectiousness = Vector{Float64}(undef, n)
-    @inbounds for t in 1:n
-        u = s + t
-        acc = 0.0
-        @simd for j in 1:min(u - 1, G)
-            acc = muladd(I[u - j], g[j], acc)
-        end
-        infectiousness[t] = acc
-        I[u] = Rv[t] * acc
-    end
-    base = Vector{Float64}(undef, n)
-    @inbounds for t in 1:n
-        u = s + t
-        acc = 0.0
-        @simd for j in 1:min(u, K)
-            acc = muladd(I[u - j + 1], d[j], acc)
-        end
-        base[t] = acc
-    end
-    # The terms of `_negbin2_logpmf` that depend on φ alone are summed once.
-    ll = n * (φv * log(φv) - loggamma(φv))
-    dφ = n * (log(φv) + 1 - digamma(φv))
-    dbase = Vector{Float64}(undef, n)
-    dm = Vector{Float64}(undef, n)
-    @inbounds for t in 1:n
-        y = cases[t]
-        μ_raw = base[t] * m[t]
-        μ = max(μ_raw, 1.0e-6)
-        log_μφ = log(μ + φv)
-        ll += loggamma(y + φv) - _log_factorial(y) + y * log(μ) -
-            (φv + y) * log_μφ
-        dμ = μ_raw > 1.0e-6 ? y / μ - (y + φv) / (μ + φv) : 0.0
-        dφ += digamma(y + φv) - log_μφ - (φv + y) / (μ + φv)
-        dbase[t] = dμ * m[t]
-        dm[t] = dμ * base[t]
-    end
-
-    # Reverse pass through the convolution, base[t] = Σⱼ I[s + t - j + 1] d[j].
-    dI = Vector{Float64}(undef, N)
-    @inbounds for v in 1:N
-        acc = 0.0
-        @simd for t in max(1, v - s):min(n, v - s + K - 1)
-            acc = muladd(dbase[t], d[s + t - v + 1], acc)
-        end
-        dI[v] = acc
-    end
-    dd = Vector{Float64}(undef, K)
-    @inbounds for j in 1:K
-        acc = 0.0
-        @simd for t in max(1, j - s):n
-            acc = muladd(dbase[t], I[s + t - j + 1], acc)
-        end
-        dd[j] = acc
-    end
-    # ... and through the renewal equation, from the last day back.
-    dR = zeros(length(Rv))
-    dg = zeros(G)
-    @inbounds for t in n:-1:1
-        u = s + t
-        dR[t] = dI[u] * infectiousness[t]
-        da = dI[u] * Rv[t]
-        @simd ivdep for j in 1:min(u - 1, G)
-            dI[u - j] = muladd(da, g[j], dI[u - j])
-            dg[j] = muladd(da, I[u - j], dg[j])
-        end
-    end
-    return ll, dR, dI[1:s], dg, dd, dm, dφ
-end
-
-_add_partials(p, grad, x) = p
-_add_partials(p, grad::Real, x::ForwardDiff.Dual) =
-    p + grad * ForwardDiff.partials(x)
-function _add_partials(p, grad, x::AbstractVector{<:ForwardDiff.Dual})
-    for i in eachindex(grad)
-        p += grad[i] * ForwardDiff.partials(x[i])
-    end
-    return p
 end
 
 # ── Secondary observation recursion ──────────────────────────────────────
@@ -1390,7 +1098,6 @@ function assemble_model(
         rt.pop isa Distribution ? 0.0 : Float64(rt.pop),
         rt.pop isa Distribution ? rt.pop : nothing,
         rt.pop_period,
-        rt.pop_floor,
         n_times,  # n_non_horizon (observations period)
         # Depletion for `pop_forecast` starts where Rt stops being
         # estimated, as R's `ot - ht`.
