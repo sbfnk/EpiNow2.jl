@@ -1,15 +1,29 @@
-<!-- Placeholder logo for EpiNow2.jl, seeded once by `scaffold` and never
-     touched again by `scaffold_update` (package-owned, like LICENSE). Replace this
-     file with a real logo; the README title and docs build already point at
-     this exact path (see docs/make.jl's README -> index.md step), so no
-     other wiring changes are needed when it is swapped out. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"
-     viewBox="0 0 150 150" role="img"
-     aria-label="EpiNow2 logo placeholder">
-  <title>EpiNow2 logo placeholder</title>
-  <rect width="150" height="150" rx="18" fill="#389826"/>
-  <text x="75" y="95" font-family="sans-serif" font-size="72"
-        font-weight="700" fill="#ffffff" text-anchor="middle">
-    E
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440" role="img" aria-label="EpiNow2.jl logo">
+  <title>EpiNow2.jl logo</title>
+  <desc>Daily infections as bars, with the recent days nowcast and the future forecast. Mid-tone colours read on light and dark backgrounds.</desc>
+  <polygon points="200,30 364.5,125 364.5,315 200,410 35.5,315 35.5,125" fill="none" stroke="#71809a" stroke-width="3" stroke-linejoin="round" opacity="0.7"/>
+
+  <!-- Observed infections -->
+  <g fill="#8b5cf6">
+    <rect x="75" y="240" width="22" height="30" rx="3" opacity="0.55"/>
+    <rect x="103" y="222" width="22" height="48" rx="3" opacity="0.65"/>
+    <rect x="131" y="196" width="22" height="74" rx="3" opacity="0.8"/>
+    <rect x="159" y="168" width="22" height="102" rx="3"/>
+  </g>
+  <!-- Nowcast: recent days still being revised -->
+  <g fill="#0ea5e9">
+    <rect x="187" y="150" width="22" height="120" rx="3" opacity="0.75"/>
+    <rect x="215" y="140" width="22" height="130" rx="3" opacity="0.55"/>
+  </g>
+  <!-- Forecast: dashed outlines -->
+  <g fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="5 4">
+    <rect x="243" y="140" width="22" height="130" rx="3"/>
+    <rect x="271" y="152" width="22" height="118" rx="3"/>
+    <rect x="299" y="172" width="22" height="98" rx="3"/>
+  </g>
+  <!-- Baseline -->
+  <line x1="65" y1="270" x2="335" y2="270" stroke="#94a3b8" stroke-width="2"/>
+
+  <text x="200" y="335" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="600" fill="#71809a" text-anchor="middle">EpiNow2</text>
+  <text x="200" y="362" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="400" fill="#8090a6" text-anchor="middle">.jl</text>
 </svg>
