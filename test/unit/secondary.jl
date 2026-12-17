@@ -45,7 +45,7 @@ end
 @testitem "calculate_secondary recursion (incidence vs prevalence)" setup = [TestSetup] begin
     scaled = fill(5.0, 15)
     pmf = [0.2, 0.5, 0.3]
-    conv = EpiNow2.convolve(scaled, pmf)
+    conv = EpiNow2.Convolution(pmf)(scaled)
 
     # incidence: expected == convolved primary (up to the 1e-6 floor)
     inc = EpiNow2.calculate_secondary(scaled, conv, false, true, true, false, false)

@@ -416,30 +416,15 @@ function simulate_infections(
             for s in 1:seeding_time
     ]
 
-    infections = Vector{Float64}(undef, seeding_time + n)
-    infections[1:seeding_time] .= initial
-    cum_inf = sum(initial)
-
-    for s in 1:n
-        t = seeding_time + s
-        infectiousness = sum(
-            infections[t - j] * gt_pmf[j]
-                for j in 1:min(t - 1, gt_len)
-        )
-        if pop > 0
-            susceptible = max(1.0, pop - cum_inf)
-            exp_adj = exp(-R_vals[s] * infectiousness / susceptible)
-            infections[t] = susceptible * max(0.0, 1.0 - exp_adj)
-        else
-            infections[t] = R_vals[s] * infectiousness
-        end
-        cum_inf += infections[t]
+    run = if pop > 0
+        _depleted_renewal(gt_pmf, R_vals, initial, pop, 1.0).y
+    else
+        Recurrence(gt_pmf)(R_vals; history = initial)
     end
+    post_seed = run
+    infections = vcat(initial, run)
 
-    post_seed = infections[(seeding_time + 1):end]
-
-    all_reports = convolve(infections, delay_pmf)
-    expected_reports = all_reports[(seeding_time + 1):end]
+    expected_reports = Convolution(delay_pmf)(infections)[(seeding_time + 1):end]
 
     reports = if obs.family == negbin
         [
@@ -510,7 +495,6 @@ function forecast_infections(
 
     gt_pmf = _drop_zero_delay(_discretise_at_prior_means(generation_time.dist).pmf)
     delay_pmf = _discretise_at_prior_means(delays.dist).pmf
-    gt_len = length(gt_pmf)
 
     gqs = result.fit.generated_quantities
     n_samples = length(gqs)
@@ -522,23 +506,8 @@ function forecast_infections(
         inf_history = Float64.(gq.infections)
         n_hist = length(inf_history)
 
-        new_infections = Vector{Float64}(undef, n_forecast)
-        for s in 1:n_forecast
-            infectiousness = 0.0
-            for j in 1:gt_len
-                if s - j > 0
-                    infectiousness += new_infections[s - j] * gt_pmf[j]
-                else
-                    hist_idx = n_hist + (s - j)
-                    if hist_idx >= 1
-                        infectiousness += inf_history[hist_idx] * gt_pmf[j]
-                    end
-                end
-            end
-            new_infections[s] = R_vals[s] * infectiousness
-        end
-
-        expected = convolve(new_infections, delay_pmf)
+        new_infections = Recurrence(gt_pmf)(R_vals; history = inf_history)
+        expected = Convolution(delay_pmf)(new_infections)
 
         for t in 1:n_forecast
             mat[t, si] = expected[t]

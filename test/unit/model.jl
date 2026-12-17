@@ -1,8 +1,8 @@
 @testitem "Model helpers" setup = [TestSetup] begin
-    # convolve
+    # Convolution
     signal = [1.0, 2.0, 3.0, 4.0, 5.0]
     kernel = [0.5, 0.3, 0.2]
-    result = EpiNow2.convolve(signal, kernel)
+    result = EpiNow2.Convolution(kernel)(signal)
     @test length(result) == 5
     @test result[1] ≈ 1.0 * 0.5
 

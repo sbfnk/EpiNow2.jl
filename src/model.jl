@@ -7,15 +7,6 @@
 # Core mathematical components (AD-safe)
 # ══════════════════════════════════════════════════════════════════════════
 
-"""
-    convolve(signal, kernel)
-
-Discrete convolution of a time series with a delay kernel (PMF).
-Returns a vector of the same length as `signal`.
-"""
-convolve(signal::AbstractVector, kernel::AbstractVector) =
-    Convolution(kernel)(signal)
-
 # ── Susceptible depletion ────────────────────────────────────────────────
 
 # The infections drawn from the susceptible pool `s` by a step asking for
@@ -29,6 +20,23 @@ function ComposableRecurrences.step(::SusceptibleDraw, θ, v, s)
     S = max(θ.floor, s)
     infections = -S * expm1(-v / S)
     return infections, s - infections
+end
+
+# Renewal infections after `seed` with `pop` susceptibles, undepleted for the
+# first `free_days` days. Returns the infections and infectiousness of the
+# days after the seed.
+function _depleted_renewal(gt_pmf, R, seed, pop, pop_floor, free_days = 0)
+    free = Recurrence(gt_pmf)(R[1:free_days]; history = seed, record = Pressure())
+    seen = vcat(seed, free.y)
+    pool = Depletion(
+        pop, SusceptibleDraw(pop_floor); pools = (; S = max(pop - sum(seen), 0))
+    )
+    depleted = Recurrence(gt_pmf; modifiers = (pool,))(
+        R[(free_days + 1):end]; history = seen, record = Pressure()
+    )
+    return (;
+        y = vcat(free.y, depleted.y), pressure = vcat(free.pressure, depleted.pressure),
+    )
 end
 
 # ── HSGP: Hilbert space Gaussian process approximation ───────────────────
@@ -445,31 +453,17 @@ Generative process:
         end
 
         if pop > 0
-            # Depletion as a hazard on the susceptible pool, switched on
-            # after `pop_start` days for `pop_forecast`.
+            # Depletion starts after `pop_start` days for `pop_forecast`.
             free_days = pop_period == pop_all ? 0 : min(pop_start, total_times)
-            renewal = Recurrence(gt_pmf)
-            run = free_days > 0 ?
-                renewal(
-                    view(R, 1:free_days); history = initial_infections,
-                    record = Pressure()
-                ) : (; y = similar(R, 0), pressure = similar(R, 0))
-            seen = vcat(initial_infections, run.y)
-            pool = Depletion(
-                pop, SusceptibleDraw(pop_floor);
-                pools = (; S = max(pop - sum(seen), 0))
+            run = _depleted_renewal(
+                gt_pmf, R, initial_infections, pop, pop_floor, free_days
             )
-            depleted = Recurrence(gt_pmf; modifiers = (pool,))(
-                view(R, (free_days + 1):total_times); history = seen,
-                record = Pressure()
-            )
-            run_infections = vcat(run.y, depleted.y)
+            run_infections = run.y
             all_infections = vcat(initial_infections, run_infections)
             # The depletion-adjusted Rt is the realised ratio of new
             # infections to infectiousness, as in R's calculate_Rt (with its
             # 1e-5 floor).
-            R_adjusted = run_infections ./
-                (1.0e-5 .+ vcat(run.pressure, depleted.pressure))
+            R_adjusted = run_infections ./ (1.0e-5 .+ run.pressure)
         else
             all_infections = vcat(
                 initial_infections,
