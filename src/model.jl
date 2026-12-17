@@ -16,6 +16,21 @@ Returns a vector of the same length as `signal`.
 convolve(signal::AbstractVector, kernel::AbstractVector) =
     Convolution(kernel)(signal)
 
+# ── Susceptible depletion ────────────────────────────────────────────────
+
+# The infections drawn from the susceptible pool `s` by a step asking for
+# `v` are `S (1 - exp(-v / S))` with `S = max(floor, s)`, as in R. The floor
+# keeps the draw finite once the pool is spent, where `Hazard(false)` is
+# `0 / 0`. The pool is `pop` less the cumulative infections.
+struct SusceptibleDraw{T}
+    floor::T
+end
+function ComposableRecurrences.step(::SusceptibleDraw, θ, v, s)
+    S = max(θ.floor, s)
+    infections = -S * expm1(-v / S)
+    return infections, s - infections
+end
+
 # ── HSGP: Hilbert space Gaussian process approximation ───────────────────
 
 # ── HSGP approximation settings ──────────────────────────────────────────
@@ -295,6 +310,7 @@ Generative process:
         pop::Float64,
         pop_prior::Union{Distribution, Nothing},
         pop_period::PopPeriod,
+        pop_floor::Float64,
         n_non_horizon::Int,
         pop_start::Int,
         # Priors (passed from options)
@@ -439,7 +455,10 @@ Generative process:
                     record = Pressure()
                 ) : (; y = similar(R, 0), pressure = similar(R, 0))
             seen = vcat(initial_infections, run.y)
-            pool = Depletion(pop, Hazard(false); pools = (; S = max(pop - sum(seen), 0)))
+            pool = Depletion(
+                pop, SusceptibleDraw(pop_floor);
+                pools = (; S = max(pop - sum(seen), 0))
+            )
             depleted = Recurrence(gt_pmf; modifiers = (pool,))(
                 view(R, (free_days + 1):total_times); history = seen,
                 record = Pressure()
@@ -1098,6 +1117,7 @@ function assemble_model(
         rt.pop isa Distribution ? 0.0 : Float64(rt.pop),
         rt.pop isa Distribution ? rt.pop : nothing,
         rt.pop_period,
+        rt.pop_floor,
         n_times,  # n_non_horizon (observations period)
         # Depletion for `pop_forecast` starts where Rt stops being
         # estimated, as R's `ot - ht`.
