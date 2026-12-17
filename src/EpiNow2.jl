@@ -28,6 +28,7 @@ using ADTypes: ADTypes, AutoForwardDiff, AutoMooncake, AutoReverseDiff
 using CSV: CSV
 using CensoredDistributions: CensoredDistributions, double_interval_censored,
     ExponentiallyTilted
+using ComposableRecurrences: Convolution, Recurrence, Transform
 using DataFrames: DataFrames, DataFrame, Not, combine, groupby, innerjoin,
     insertcols!, nrow, select
 using Dates: Dates, Date, Day

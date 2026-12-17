@@ -985,25 +985,12 @@ function calculate_secondary(
         primary_current_additive::Bool;
         eps::Real = 1.0e-6
     )
-    n = length(scaled_primary)
-    T = promote_type(eltype(scaled_primary), eltype(conv_primary), typeof(eps))
-    expected = Vector{T}(undef, n)
-    for i in 1:n
-        s = T(eps)
-        if cumulative && i > 1
-            s += expected[i - 1]
-        end
-        if historic
-            s = primary_hist_additive ? s + conv_primary[i] :
-                max(T(eps), s - conv_primary[i])
-        end
-        if current
-            s = primary_current_additive ? s + scaled_primary[i] :
-                max(T(eps), s - scaled_primary[i])
-        end
-        expected[i] = s
-    end
-    return expected
+    sign(additive) = additive ? 1 : -1
+    delta = (historic ? sign(primary_hist_additive) : 0) .* conv_primary .+
+        (current ? sign(primary_current_additive) : 0) .* scaled_primary
+    # a stock carries its previous value (kernel 1), a flow does not (kernel 0)
+    stock = Recurrence([Float64(cumulative)]; modifiers = (Transform(max, eps),))
+    return stock(; history = [0.0], add = eps .+ delta)
 end
 
 # ── Secondary observations model ─────────────────────────────────────────
@@ -1046,7 +1033,7 @@ end
         delay_pmf = _uncertain_pmf(delay_uncertain, delay_params, delay_fixed_pmf)
     end
     scaled_primary = frac .* Float64.(primary)
-    conv_primary = convolve(scaled_primary, delay_pmf)
+    conv_primary = Convolution(delay_pmf)(scaled_primary)
 
     # Calculate secondary using the shared calculate_secondary recursion
     expected = calculate_secondary(

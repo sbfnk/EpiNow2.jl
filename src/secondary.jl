@@ -191,7 +191,7 @@ function simulate_secondary(
 
     delay_pmf = discretise(_require_fixed(delays.dist, "`delays`")).pmf
     scaled = frac .* Float64.(prim)
-    conv = convolve(scaled, delay_pmf)
+    conv = Convolution(delay_pmf)(scaled)
     expected = calculate_secondary(
         scaled, conv,
         secondary.cumulative, secondary.historic, secondary.primary_hist_additive,
@@ -293,7 +293,7 @@ function forecast_secondary(
 
         frac_i = frac_samples[mod1(si, n_samples)]
         scaled = frac_i .* primary_vec
-        conv = convolve(scaled, delay_pmf)
+        conv = Convolution(delay_pmf)(scaled)
         expected = calculate_secondary(
             scaled, conv,
             secondary.cumulative, secondary.historic, secondary.primary_hist_additive,
