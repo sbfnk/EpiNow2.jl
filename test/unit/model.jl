@@ -228,7 +228,7 @@ end
     cases = [0, 3, 250, 4000]
     φ = 4.0
     for log_mean in (-10.0, 3.0, 60.0, 200.0, 400.0, 650.0)
-        f(x) = EpiNow2._negbin2_loglik(cases, exp.(x), φ, 4)
+        f(x) = EpiNow2._negbin2_loglik(cases, exp.(x), φ)
         x = fill(log_mean, 4)
         μ = exp(log_mean)
         # d/dlog(μ) of the log PMF is y - (y + φ) μ / (μ + φ).

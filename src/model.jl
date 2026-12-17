@@ -269,7 +269,7 @@ function apply_day_of_week(
         start_day::Int,
         n::Int
     )
-    return [expected[t] * effect[mod1(start_day + t - 1, 7)] for t in 1:n]
+    return expected .* effect[mod1.(start_day .+ (0:(n - 1)), 7)]
 end
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -597,12 +597,9 @@ Generative process:
         )
         φ = 1.0 / reporting_overdispersion^2
         Turing.@addlogprob! obs_weight *
-            _negbin2_loglik(cases, obs_reports, φ, n_times)
+            _negbin2_loglik(cases, obs_reports, φ)
     else  # poisson
-        for t in 1:n_times
-            μ = max(obs_reports[t], 1.0e-6)
-            Turing.@addlogprob! obs_weight * _poisson_logpmf(cases[t], μ)
-        end
+        Turing.@addlogprob! obs_weight * _poisson_loglik(cases, obs_reports)
     end
 
     # ── Return generated quantities ──────────────────────────────────
@@ -655,29 +652,27 @@ const _LOG_FACTORIALS = [loggamma(k + 1.0) for k in 0:10_000]
 _log_factorial(y::Int) =
     y < length(_LOG_FACTORIALS) ? _LOG_FACTORIALS[y + 1] : loggamma(y + 1.0)
 
-"""
-    _negbin2_loglik(cases, reports, φ, n)
+# Mean of each observation, floored at 1e-6, for the first `length(cases)`
+# reports.
+_floored_means(cases, reports) = max.(reports[1:length(cases)], 1.0e-6)
 
-Sum of `_negbin2_logpmf` over the first `n` observations, with the mean
-floored at 1e-6.
 """
-function _negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ, n::Int)
-    total = zero(promote_type(eltype(reports), typeof(φ)))
-    for t in 1:n
-        total += _negbin2_logpmf(cases[t], max(reports[t], 1.0e-6), φ)
-    end
-    return total
-end
+    _negbin2_loglik(cases, reports, φ)
+
+Sum of `_negbin2_logpmf` over the observations, with the mean floored at 1e-6.
+"""
+_negbin2_loglik(cases::AbstractVector{Int}, reports::AbstractVector, φ) =
+    sum(_negbin2_logpmf.(cases, _floored_means(cases, reports), φ))
+
+"""
+    _poisson_loglik(cases, reports)
+
+Sum of `_poisson_logpmf` over the observations, with the mean floored at 1e-6.
+"""
+_poisson_loglik(cases::AbstractVector{Int}, reports::AbstractVector) =
+    sum(_poisson_logpmf.(cases, _floored_means(cases, reports)))
 
 # ── Observation scaling ──────────────────────────────────────────────────
-
-# Truncation scaling of day `t` of `n` observed days.
-_trunc_factor(::Nothing, n, t) = 1.0
-function _trunc_factor(rev_cmf, n, t)
-    days_from_end = n - t
-    return 0 <= days_from_end < length(rev_cmf) ?
-        rev_cmf[length(rev_cmf) - days_from_end] : one(eltype(rev_cmf))
-end
 
 # ── Linear predictor of log Rt ──────────────────────────────────────────
 
@@ -810,10 +805,9 @@ end
     if obs_family == negbin
         overdispersion ~ truncated(Normal(0.0, 0.25); lower = 0.0)
         φ = 1.0 / overdispersion^2
-        for t in 1:n_obs
-            μ = max(expected[burn_in + t], 1.0e-6)
-            Turing.@addlogprob! _negbin2_logpmf(secondary[t], μ, φ)
-        end
+        Turing.@addlogprob! _negbin2_loglik(
+            secondary[1:n_obs], expected[(burn_in + 1):end], φ
+        )
     else
         for t in 1:n_obs
             μ = max(expected[burn_in + t], 1.0e-6)
