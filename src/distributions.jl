@@ -51,10 +51,16 @@ UncertainDistribution(
 )
 ```
 """
-struct UncertainDistribution{F <: Function}
+struct UncertainDistribution{F <: Function, P <: Tuple}
     constructor::F
-    param_priors::Vector{<:Distribution}
+    param_priors::P
     max::Float64
+end
+
+# The priors are kept in a tuple so that their types are known to the
+# compiler, which reverse-mode AD relies on.
+function UncertainDistribution(constructor, param_priors::AbstractVector, max)
+    return UncertainDistribution(constructor, Tuple(param_priors), Float64(max))
 end
 
 """

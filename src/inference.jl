@@ -106,10 +106,10 @@ function _initial_params(model)
     end
     near_means(ud) = _near_prior_mean.(ud.param_priors)
     if !isempty(args.gt_uncertain)
-        init = (; init..., gt_params = near_means.(args.gt_uncertain))
+        init = (; init..., gt_params = collect(near_means.(args.gt_uncertain)))
     end
     if !isempty(args.delay_uncertain)
-        init = (; init..., delay_params = near_means.(args.delay_uncertain))
+        init = (; init..., delay_params = collect(near_means.(args.delay_uncertain)))
     end
     if !isnothing(args.trunc_uncertain)
         init = (; init..., trunc_params = near_means(args.trunc_uncertain))

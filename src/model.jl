@@ -327,8 +327,8 @@ Generative process:
         obs_dispersion_prior::Distribution,
         obs_scale_prior::Union{Distribution, Nothing},
         # Uncertain delay distributions (empty = use fixed gt_pmf/delay_pmf)
-        gt_uncertain::Vector{UncertainDistribution},
-        delay_uncertain::Vector{UncertainDistribution},
+        gt_uncertain::Tuple,
+        delay_uncertain::Tuple,
         # Truncation adjustment
         trunc_rev_cmf::Union{AbstractVector{Float64}, Nothing},
         trunc_uncertain::Union{UncertainDistribution, Nothing},
@@ -649,6 +649,8 @@ _poisson_logpmf(y::Int, μ) = y * log(μ) - μ - _log_factorial(y)
 const _LOG_FACTORIALS = [loggamma(k + 1.0) for k in 0:10_000]
 _log_factorial(y::Int) =
     y < length(_LOG_FACTORIALS) ? _LOG_FACTORIALS[y + 1] : loggamma(y + 1.0)
+# The count is data, so reverse mode need not trace the table lookup.
+Mooncake.@zero_adjoint Mooncake.DefaultCtx Tuple{typeof(_log_factorial), Int}
 
 # Mean of each observation, floored at 1e-6, for the first `length(cases)`
 # reports.
@@ -1131,8 +1133,8 @@ function assemble_model(
         gp.ls,
         obs.dispersion,
         obs_scale_prior,
-        gt_uncertain,
-        delay_uncertain,
+        Tuple(gt_uncertain),
+        Tuple(delay_uncertain),
         trunc_rev_cmf,
         trunc_uncertain,
         obs.likelihood ? obs.weight : 0.0,
@@ -1255,7 +1257,7 @@ R_to_growth(R, gt_pmf) = growth(Recurrence(gt_pmf), R).rate
 # specialised method; a vector of mixed prior types costs about a fifth of
 # the log density.
 _param_prior(ud::UncertainDistribution) =
-    Distributions.ProductDistribution(Tuple(ud.param_priors))
+    Distributions.ProductDistribution(ud.param_priors)
 
 # Log density of an uncertain distribution's parameter priors.
 _prior_logpdf(ud::UncertainDistribution, θ) =
@@ -1275,24 +1277,30 @@ _fixed_pmf(d) = discretise(d).pmf
 # PMF (from delay 0) of uncertain components at parameters `θs`,
 # convolved with the PMF of the fixed components and passed through `post`.
 function _uncertain_pmf(uncertain, θs, fixed_pmf, post = identity)
+    return _uncertain_pmf(Tuple(uncertain), Tuple(θs), fixed_pmf, post)
+end
+function _uncertain_pmf(uncertain::Tuple, θs::Tuple, fixed_pmf, post)
     θ = isempty(θs) ? Float64[] : reduce(vcat, θs)
     pmf_at(x) = post(_composite_pmf(uncertain, _split_like(x, θs), fixed_pmf))
     θ isa AbstractVector{<:ForwardDiff.Dual} || return pmf_at(θ)
     return _pmf_chain_rule(pmf_at, θ, uncertain, fixed_pmf, post)
 end
 
-function _composite_pmf(uncertain, θs, fixed_pmf)
-    pmf = fixed_pmf
-    for (ud, θ) in zip(uncertain, θs)
-        pmf = _convolve_pmfs(pmf, discretise_ad(ud.constructor(θ...), Int(ud.max)))
-    end
-    return pmf
+# Recursion over the tuples keeps every type known to the compiler.
+_composite_pmf(::Tuple{}, ::Tuple{}, pmf) = pmf
+function _composite_pmf(uncertain::Tuple, θs::Tuple, pmf)
+    ud = first(uncertain)
+    delay = discretise_ad(ud.constructor(first(θs)...), Int(ud.max))
+    return _composite_pmf(
+        Base.tail(uncertain), Base.tail(θs), _convolve_pmfs(pmf, delay)
+    )
 end
 
 # `x` cut into pieces as long as those of `θs`.
-function _split_like(x, θs)
-    ends = cumsum(length.(θs))
-    return [x[(e - length(θ) + 1):e] for (θ, e) in zip(θs, ends)]
+_split_like(x, ::Tuple{}, o = 0) = ()
+function _split_like(x, θs::Tuple{Any, Vararg}, o = 0)
+    n = length(first(θs))
+    return (x[(o + 1):(o + n)], _split_like(x, Base.tail(θs), o + n)...)
 end
 
 # Evaluates `f` with one dual per delay parameter, so that discretisation
@@ -1310,7 +1318,7 @@ function _pmf_chain_rule(
     if entry === nothing || entry.x != x || entry.post !== post ||
             length(entry.uncertain) != length(uncertain) ||
             !all(entry.uncertain .=== uncertain)
-        entry = _pmf_cache_entry(f, x, copy(uncertain), post)
+        entry = _pmf_cache_entry(f, x, uncertain, post)
         cache[fixed_pmf] = entry
     end
     return _with_model_partials(entry.values, entry.jacobian, θ)
