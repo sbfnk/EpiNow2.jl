@@ -34,7 +34,7 @@ jobs:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}  # pragma: allowlist secret
 
   downgrade-compat:
-    uses: EpiAware/.github/.github/workflows/downgrade.yml@e8905b106587e73291727a242369a514dd0d11cb
+    uses: EpiAware/.github/.github/workflows/downgrade.yml@091ec0ab8aeb04654efaca0814fbef720f0ce013
     with:
       julia_version: '1'
     secrets: inherit  # pragma: allowlist secret

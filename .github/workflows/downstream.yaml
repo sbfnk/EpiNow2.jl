@@ -27,7 +27,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event.label.name == 'downstream' ||
       github.event.label.name == 'reverse-deps'
-    uses: EpiAware/.github/.github/workflows/downstream.yml@e8905b106587e73291727a242369a514dd0d11cb
+    uses: EpiAware/.github/.github/workflows/downstream.yml@091ec0ab8aeb04654efaca0814fbef720f0ce013
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
