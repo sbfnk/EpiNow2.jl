@@ -105,16 +105,12 @@ function _initial_params(model)
     if args.use_week_effect
         init = (; init..., week_effect = fill(1 / args.week_length, args.week_length))
     end
-    near_means(ud) = collect(_near_prior_mean.(ud.param_priors))
-    if !isempty(args.gt_uncertain)
-        init = (; init..., gt_params = reduce(vcat, near_means.(args.gt_uncertain)))
-    end
-    if !isempty(args.delay_uncertain)
-        init = (; init..., delay_params = reduce(vcat, near_means.(args.delay_uncertain)))
-    end
-    if !isnothing(args.trunc_uncertain)
-        init = (; init..., trunc_params = near_means(args.trunc_uncertain))
-    end
+    isempty(args.gt.uncertain) ||
+        (init = (; init..., gt_params = _near_means(args.gt)))
+    isempty(args.delay.uncertain) ||
+        (init = (; init..., delay_params = _near_means(args.delay)))
+    isnothing(args.trunc) ||
+        (init = (; init..., trunc_params = _near_means(args.trunc)))
     return InitFromParams(init, fallback)
 end
 

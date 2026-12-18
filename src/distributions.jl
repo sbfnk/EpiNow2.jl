@@ -194,7 +194,7 @@ end
 
 # NonParametricDist + NonParametricDist: convolve PMFs directly
 function Base.:+(a::NonParametricDist, b::NonParametricDist)
-    return NonParametricDist(_convolve_pmfs(a.pmf, b.pmf))
+    return NonParametricDist(convolve_pmfs(a.pmf, b.pmf))
 end
 
 # General DelayDistribution composition
@@ -291,7 +291,7 @@ function _discretise_at_prior_means(d::UncertainDistribution)
 end
 function _discretise_at_prior_means(d::CompositeDelay)
     pmfs = [_discretise_at_prior_means(c).pmf for c in d.components]
-    return NonParametricDist(reduce(_convolve_pmfs, pmfs))
+    return NonParametricDist(reduce(convolve_pmfs, pmfs))
 end
 
 """
@@ -312,7 +312,7 @@ Discretise a composite delay by convolving component PMFs.
 """
 function discretise(d::CompositeDelay; kwargs...)
     pmfs = [discretise(c; kwargs...).pmf for c in d.components]
-    return NonParametricDist(reduce(_convolve_pmfs, pmfs))
+    return NonParametricDist(reduce(convolve_pmfs, pmfs))
 end
 
 # ── PMF convolution ──────────────────────────────────────────────────────
@@ -335,15 +335,8 @@ convolve_pmfs([0.5, 0.5], [0.2, 0.8])
 ```
 """
 convolve_pmfs(a::NonParametricDist, b::NonParametricDist) = a + b
-convolve_pmfs(a::AbstractVector{<:Real}, b::AbstractVector{<:Real}) =
-    _convolve_pmfs(a, b)
-
-function _convolve_pmfs(a::AbstractVector{<:Real}, b::AbstractVector{<:Real})
-    na, nb = length(a), length(b)
-    return [
-        sum(a[i] * b[k - i + 1] for i in max(1, k - nb + 1):min(k, na))
-            for k in 1:(na + nb - 1)
-    ]
+function convolve_pmfs(a::AbstractVector{<:Real}, b::AbstractVector{<:Real})
+    return delay_masses((a, b), length(a) + length(b) - 1)
 end
 
 # ── AD-safe discretisation ───────────────────────────────────────────────

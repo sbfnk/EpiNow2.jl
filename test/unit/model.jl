@@ -72,7 +72,8 @@ end
     for (ud, pars) in ((gamma, [1.4, 0.38]), (lognormal, [1.6, 0.5]))
         y = [0.3, pars..., 2.0]
         direct(y) = EpiNow2.discretise_ad(ud.constructor(y[2:3]...), Int(ud.max)) .* y[1] .+ y[4]
-        chained(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], [1.0]) .* y[1] .+ y[4]
+        delays = EpiNow2.UncertainDelays(ud)
+        chained(y) = EpiNow2._delay_pmf(delays, y[2:3]) .* y[1] .+ y[4]
         @test chained(y) ≈ direct(y)
         @test ForwardDiff.jacobian(chained, y) ≈ ForwardDiff.jacobian(direct, y)
         @test ForwardDiff.jacobian(chained, y)[:, 2:3] != zeros(Int(ud.max), 2)
@@ -138,9 +139,10 @@ end
 
 @testitem "the Poisson likelihood returns NaN rather than failing on a NaN mean" setup = [TestSetup] begin
     for y in (0, 1, 7, 250), μ in (1.0e-6, 0.3, 12.0, 900.0)
-        @test EpiNow2._poisson_logpmf(y, μ) ≈ logpdf(Poisson(μ), y)
+        @test EpiNow2._poisson_loglik(EpiNow2.ObsData([y]), [μ]) ≈
+            logpdf(Poisson(μ), y)
     end
-    @test isnan(EpiNow2._poisson_logpmf(3, NaN))
+    @test isnan(EpiNow2._poisson_loglik(EpiNow2.ObsData([3]), [NaN]))
 end
 
 @testitem "uncertain delay PMFs are built once for all chunks of a gradient" setup = [TestSetup] begin
@@ -151,8 +153,8 @@ end
         [Normal(1.6, 0.1), truncated(Normal(0.5, 0.05); lower = 0.01)],
         10.0
     )
-    fixed = [1.0]
-    f(y) = EpiNow2._uncertain_pmf([ud], [y[2:3]], fixed) .* y[1] .+ y[4]
+    delays = EpiNow2.UncertainDelays(ud)
+    f(y) = EpiNow2._delay_pmf(delays, y[2:3]) .* y[1] .+ y[4]
     reference(y) = EpiNow2.discretise_ad(LogNormal(y[2], y[3]), 10) .* y[1] .+ y[4]
     y = [0.3, 1.6, 0.5, 2.0]
     cfg = ForwardDiff.JacobianConfig(f, y, ForwardDiff.Chunk{1}())
@@ -205,7 +207,7 @@ end
     using EpiNow2: ReverseDiff
     using ForwardDiff
     for μ in (1.0e3, 1.0e100, 1.0e170), (y, φ) in ((0, 5.0), (7, 0.3), (50, 20.0))
-        f(x) = EpiNow2._negbin2_logpmf(y, x[1], x[2])
+        f(x) = EpiNow2._negbin2_loglik(EpiNow2.ObsData([y]), [x[1]], x[2])
         g_reverse = ReverseDiff.gradient(f, [μ, φ])
         g_forward = ForwardDiff.gradient(f, [μ, φ])
         # d/dμ = y/μ - (y + φ)/(μ + φ)
@@ -221,7 +223,7 @@ end
     cases = [0, 3, 250, 4000]
     φ = 4.0
     for log_mean in (-10.0, 3.0, 60.0, 200.0, 400.0, 650.0)
-        f(x) = EpiNow2._negbin2_loglik(cases, exp.(x), φ)
+        f(x) = EpiNow2._negbin2_loglik(EpiNow2.ObsData(cases), exp.(x), φ)
         x = fill(log_mean, 4)
         μ = exp(log_mean)
         # d/dlog(μ) of the log PMF is y - (y + φ) μ / (μ + φ).

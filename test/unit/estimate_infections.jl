@@ -460,8 +460,8 @@ end
         backcalc = EpiNow2.backcalc_opts(), gp = gp_opts(),
         obs = obs_opts(), forecast = forecast_opts(horizon = 0)
     )
-    @test assembled.model.args.setup.trunc_uncertain === uncertain
-    @test assembled.model.args.setup.trunc_fixed_pmf ≈ fixed.pmf
+    @test assembled.model.args.setup.trunc.uncertain == (uncertain,)
+    @test assembled.model.args.setup.trunc.fixed_pmf ≈ fixed.pmf
     @test assembled.model() isa NamedTuple
 end
 
