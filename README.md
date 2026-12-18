@@ -1,4 +1,4 @@
-# EpiNow2.jl <img src="docs/src/assets/logo.svg" width="150" alt="EpiNow2 logo" align="right">
+# EpiNow2.jl <picture align="right"><source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-dark.svg"><img src="docs/src/assets/logo.svg" width="150" alt="EpiNow2 logo" align="right"></picture>
 
 <!-- badges:start -->
 | **Documentation** | **Build Status** | **Code Quality** | **License & DOI** | **Downloads** |
@@ -12,14 +12,15 @@
 
 **Estimate real-time case counts and time-varying epidemiological parameters.**
 
-A Julia implementation of the [EpiNow2](https://epiforecasts.io/EpiNow2/) methodology, with the same opinionated interface for Rt estimation. It uses [Turing.jl](https://turinglang.org/) directly for Bayesian inference.
+A Julia implementation of the [EpiNow2](https://epiforecasts.io/EpiNow2/) methodology, with the same opinionated interface for Rt estimation.
+It uses [Turing.jl](https://turinglang.org/) directly for Bayesian inference.
 
 ## Why EpiNow2.jl?
 
 - `epinow()`, `estimate_infections()`, `estimate_secondary()`, `estimate_truncation()` and the `*_opts()` constructors keep the names and defaults they have in the R package.
 - It fits the same renewal-equation model as the R package, with a Gaussian process (HSGP), random walk or back-calculation for Rt, uncertain delay distributions, negative binomial or Poisson observations with day-of-week effects, right-truncation adjustment, population depletion and forecasting.
 - Inference runs in Julia through Turing.jl, with a choice of automatic differentiation backends and no Stan toolchain to install.
-- `regional_epinow()` fits several regions in parallel on Julia threads.
+- `regional_epinow()` fits several regions in parallel on Julia threads, so a multi-region analysis needs no extra tooling.
 
 Which R features are ported, and against which EpiNow2 commit, is tracked in [`PARITY.md`](https://github.com/sbfnk/EpiNow2.jl/blob/main/PARITY.md).
 
@@ -42,7 +43,8 @@ summary(result)
 
 ## Installation
 
-EpiNow2.jl is not yet registered. Install it from GitHub:
+EpiNow2.jl is not yet registered.
+Install it from GitHub:
 
 ```julia
 using Pkg
@@ -74,7 +76,8 @@ Pkg.add(url = "https://github.com/sbfnk/EpiNow2.jl")
 ## Where to learn more
 
 - The [documentation](https://sbfnk.github.io/EpiNow2.jl/dev/) has a worked example of the full workflow and the API reference.
-- The [R package documentation](https://epiforecasts.io/EpiNow2/) explains the model in depth; the Julia port follows it.
+- The [R package documentation](https://epiforecasts.io/EpiNow2/) explains the model in depth.
+The Julia port follows it.
 
 <!-- standard-sections:start -->
 <!-- MANAGED by EpiAwarePackageTools.scaffold — do not edit between the

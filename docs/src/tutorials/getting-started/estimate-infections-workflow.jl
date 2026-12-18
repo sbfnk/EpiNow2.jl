@@ -1,7 +1,8 @@
 # # Workflow for Rt estimation and forecasting
 #
-# This tutorial demonstrates the typical workflow for estimating reproduction
-# numbers and performing short-term forecasts using EpiNow2.jl.
+# This tutorial is for users new to EpiNow2.jl who want to estimate reproduction numbers and make short-term forecasts.
+# It assumes EpiNow2.jl is installed and that you have a time series of reported cases.
+# For several data streams, see the tutorial on multiple data streams instead.
 #
 # ## Setup
 
@@ -12,8 +13,7 @@ nothing #hide
 
 # ## Data
 #
-# EpiNow2 expects a `DataFrame` with columns `:date` and `:confirm`
-# (representing reported counts).
+# EpiNow2 expects a `DataFrame` with columns `:date` and `:confirm` (reported counts).
 
 pkgdir = dirname(dirname(pathof(EpiNow2)))
 reported_cases = CSV.read(
@@ -28,8 +28,8 @@ first(reported_cases, 6)
 #
 # ### Delay distributions
 #
-# Distributions can be **fixed** (known parameters) or **uncertain** (priors
-# on parameters, estimated jointly with Rt).
+# *Fixed* distributions have known parameters.
+# *Uncertain* distributions have priors on their parameters, estimated jointly with Rt.
 #
 # A fixed Gamma distribution:
 
@@ -105,6 +105,8 @@ result
 # ## Interpretation
 
 plot(result)
+
+# The figure shows infections, reported cases and Rt, with estimates and forecasts separated at the forecast date.
 
 # ### Reproduction number (last 7 days)
 

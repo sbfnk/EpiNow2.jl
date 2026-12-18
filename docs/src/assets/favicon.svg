@@ -1,0 +1,20 @@
+<!-- EpiNow2.jl favicon: infection bars (observed, nowcast, forecast outline)
+     drawn for 16 to 48 px.
+     Regenerate favicon.ico after editing:
+       for s in 16 32 48; do rsvg-convert -w $s favicon.svg -o $s.png; done
+       convert 16.png 32.png 48.png favicon.ico && rm 16.png 32.png 48.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EpiNow2.jl favicon">
+  <title>EpiNow2.jl favicon</title>
+  <g fill="#8b5cf6">
+    <rect x="3" y="17" width="4" height="10" rx="1" opacity="0.6"/>
+    <rect x="8" y="11" width="4" height="16" rx="1"/>
+  </g>
+  <g fill="#0ea5e9">
+    <rect x="13" y="6" width="4" height="21" rx="1"/>
+  </g>
+  <g fill="none" stroke="#10b981" stroke-width="1.5" stroke-dasharray="2 1.5">
+    <rect x="18.75" y="7.75" width="3.5" height="19.5" rx="1"/>
+    <rect x="24.75" y="12.75" width="3.5" height="14.5" rx="1"/>
+  </g>
+  <line x1="2" y1="27.5" x2="30" y2="27.5" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

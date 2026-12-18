@@ -175,7 +175,6 @@ function _plot_panel!(
     dates = df.date
     date_nums = Dates.value.(dates .- dates[1])
 
-    # Outer CrI ribbon
     cri_pct = round(Int, CrI * 100)
     lo_outer = Symbol("lower_$cri_pct")
     hi_outer = Symbol("upper_$cri_pct")
@@ -186,7 +185,6 @@ function _plot_panel!(
         )
     end
 
-    # 50% CrI ribbon
     if hasproperty(df, :lower_50) && hasproperty(df, :upper_50)
         band!(
             ax, date_nums, df.lower_50, df.upper_50;
@@ -194,10 +192,8 @@ function _plot_panel!(
         )
     end
 
-    # Median line
     lines!(ax, date_nums, df.median; color = :steelblue, linewidth = 2)
 
-    # Observed data points
     if !isnothing(observed)
         obs_nums = Dates.value.(observed.date .- dates[1])
         scatter!(
@@ -206,18 +202,15 @@ function _plot_panel!(
         )
     end
 
-    # Reference line
     if !isnothing(hline)
         hlines!(ax, [hline]; color = :grey40, linestyle = :dash, linewidth = 1)
     end
 
-    # Forecast line
     if !isnothing(forecast_date)
         fd_num = Dates.value(forecast_date - dates[1])
         vlines!(ax, [fd_num]; color = :grey40, linestyle = :dot, linewidth = 1)
     end
 
-    # Date tick labels
     tick_step = max(1, length(dates) ÷ 6)
     tick_idx = 1:tick_step:length(dates)
     ax.xticks = (date_nums[tick_idx], string.(dates[tick_idx]))

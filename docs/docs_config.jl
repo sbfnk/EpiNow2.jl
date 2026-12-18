@@ -15,20 +15,20 @@ const LIGHT_TUTORIALS = String[]
 # kit-managed AD-comparison page is registered in `HEAVY_BENCHMARKS` below
 # instead, so this list starts empty and is yours to fill.
 const HEAVY_TUTORIALS = String[
-    "estimate-infections-workflow.jl",
-    "secondary.jl",
+    "getting-started/estimate-infections-workflow.jl",
+    "getting-started/secondary.jl",
 ]
 
 # Where tutorial `.jl` sources and rendered `.md` pages live, relative to
 # `docs/src`.
-const TUTORIALS_SUBDIR = joinpath("getting-started", "tutorials")
+const TUTORIALS_SUBDIR = "tutorials"
 
 # Fast-build stubs (`--skip-notebooks`): `"file.md" => "# Heading"` pairs.
 # Preserve the tutorial's `@id` in the heading (e.g. `"# [Title](@id
 # my-anchor)"`) so cross-references still resolve in a fast build.
 const TUTORIAL_STUBS = Pair{String, String}[
-    "estimate-infections-workflow.md" => "# Workflow for Rt estimation and forecasting",
-    "secondary.md" => "# Forecasting multiple data streams",
+    "getting-started/estimate-infections-workflow.md" => "# Workflow for Rt estimation and forecasting",
+    "getting-started/secondary.md" => "# Forecasting multiple data streams",
 ]
 
 # Heavy tutorials that always render from their `TUTORIAL_STUBS` heading and
@@ -171,14 +171,13 @@ const HISTORY_REGRESSION_THRESHOLD = 1.1
 # empty/absent, so a `docs_config.jl` written before one existed keeps
 # working untouched.
 
-# The package's own Getting-started tutorials, as `"Title" => "page.md"`
-# pairs (relative to `docs/src`), listed right after Overview (and the
-# optional FAQ below) in the generated nav — one placement for the whole
-# ecosystem rather than a per-repo choice (#354). These are the only tutorials
-# in the nav; the kit itself writes no tutorial page.
-const PACKAGE_TUTORIALS = Pair{String, String}[
-    "Estimating Rt and forecasting" => "getting-started/tutorials/estimate-infections-workflow.md",
-    "Multiple data streams" => "getting-started/tutorials/secondary.md",
+# The package's own tutorials, as nested `"Group" => ["Title" => "page.md"]`
+# pairs relative to `docs/src/tutorials`, listed after the Tutorials overview.
+const TUTORIALS = [
+    "Getting started" => [
+        "Estimating Rt and forecasting" => "getting-started/estimate-infections-workflow.md",
+        "Multiple data streams" => "getting-started/secondary.md",
+    ],
 ]
 
 # Whole extra top-level nav groups the package owns (e.g. "Tools", "Guide",
@@ -198,7 +197,3 @@ const PACKAGE_SECTIONS = Pair{String, Any}[]
 # `developer/release-process.md`, `developer/faq.md`) are then the package's
 # own to write, at those exact paths.
 const DEVELOPMENT_EXTEND_PAGE = nothing
-
-# An optional Getting-started FAQ page, listed right after Overview, e.g.
-# `"getting-started/faq.md"`. Leave `nothing` to omit it.
-const GETTING_STARTED_FAQ = nothing

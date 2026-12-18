@@ -117,10 +117,8 @@ end
 
 # ── Option-builder helpers ────────────────────────────────────────────────
 #
-# Replace the sprintf-templated `_make_*_opts` pattern previously inlined
-# in R/convert.R. Each helper takes primitives (numbers, strings, plus
-# Distribution objects passed through JuliaConnectoR) and constructs the
-# corresponding *Opts struct.
+# Each helper takes primitives (numbers, strings, plus Distribution objects
+# passed through JuliaConnectoR) and constructs the corresponding *Opts struct.
 
 function _r_bridge_rt_opts(
         prior::Distribution; rw::Integer, future::AbstractString,

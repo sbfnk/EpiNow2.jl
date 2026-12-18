@@ -1,10 +1,14 @@
 # [Getting started](@id getting-started)
 
-EpiNow2.jl estimates the time-varying reproduction number, infections and short-term forecasts from a time series of reported cases. It ports the [EpiNow2](https://epiforecasts.io/EpiNow2/) R package to Julia and keeps its function names, options and defaults.
+This page is for users new to EpiNow2.jl.
+EpiNow2.jl estimates the time-varying reproduction number, infections and short-term forecasts from a time series of reported cases.
+It ports the [EpiNow2](https://epiforecasts.io/EpiNow2/) R package to Julia and keeps its function names, options and defaults.
+It assumes you have a table of daily reported cases.
 
 ## A first example
 
-Case data go in as a `DataFrame` with a `date` column and a `confirm` column of reported counts. The generation time and reporting delay are given as discretised distributions.
+Case data go in as a `DataFrame` with a `date` column and a `confirm` column of reported counts.
+The generation time and reporting delay are given as discretised distributions.
 
 ```julia
 using EpiNow2
@@ -21,7 +25,10 @@ result = epinow(
 summary(result)
 ```
 
-By default Rt follows a Gaussian process (Matérn 3/2 kernel, Hilbert space approximation), observations are negative binomial with a day-of-week effect, and the last seven days are forecast. Each of these is set through its own option constructor: `rt_opts()`, `gp_opts()`, `obs_opts()` and `forecast_opts()`, while `inference_opts()` takes the place of the R package's `stan_opts()`.
+By default Rt follows a Gaussian process (Matérn 3/2 kernel, Hilbert space approximation), observations are negative binomial with a day-of-week effect, and the last seven days are forecast.
+Each of these is set through its own option constructor.
+These are `rt_opts()`, `gp_opts()`, `obs_opts()` and `forecast_opts()`.
+`inference_opts()` takes the place of the R package's `stan_opts()`.
 
 ## What the model does
 
@@ -34,7 +41,7 @@ By default Rt follows a Gaussian process (Matérn 3/2 kernel, Hilbert space appr
 
 ## Learning more
 
-- [Estimating Rt and forecasting](tutorials/estimate-infections-workflow.md) walks through a full analysis.
-- [Multiple data streams](tutorials/secondary.md) covers `estimate_secondary()`.
+- [Estimating Rt and forecasting](getting-started/estimate-infections-workflow.md) walks through a full analysis.
+- [Multiple data streams](getting-started/secondary.md) covers `estimate_secondary()`.
 - The [Public API](@ref public-api) documents every function.
 - Report a problem or ask a question on the [GitHub repository](https://github.com/sbfnk/EpiNow2.jl).

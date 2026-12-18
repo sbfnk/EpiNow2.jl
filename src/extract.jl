@@ -349,7 +349,6 @@ function build_result(
     rt_df = _summarise_gq(fit, :R, dates, CrIs)
     rt_unadjusted = _summarise_gq(fit, :R_unadjusted, dates, CrIs)
 
-    # Growth rate: log-diff of infections
     growth = _compute_growth_rate(fit, dates, CrIs)
 
     return EstimateInfectionsResult(
@@ -539,7 +538,6 @@ function _samples_to_quantiles(samples::DataFrame, CrIs::Vector{Float64})
 end
 
 function _snapshot_summary(result, date, CrIs)
-    # Filter summaries to target date
     rows = NamedTuple[]
     for (name, df) in [
             (:infections, result.infections),
